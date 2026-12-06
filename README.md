@@ -15,8 +15,10 @@ Android's media sessions.
 | ![Now Playing full screen](screenshots/now-playing-full.jpg) | ![Widgets](screenshots/widgets.jpg) |
 | **Apps** | **Control Centre** |
 | ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
-| **Now Playing (Classic)** | **Settings** |
-| ![Now Playing classic](screenshots/now-playing-classic.jpg) | ![Settings](screenshots/settings.jpg) |
+| **Now Playing (Lyrics)** | **Now Playing (Classic)** |
+| ![Now Playing lyrics](screenshots/now-playing-lyrics.jpg) | ![Now Playing classic](screenshots/now-playing-classic.jpg) |
+| **Settings** | |
+| ![Settings](screenshots/settings.jpg) | |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
@@ -30,8 +32,10 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 - **Widgets** (press LEFT on Home, like the iPhone Today view): iOS widget grid of 204 px squares:
   large music, medium weather (Open-Meteo, no key; set your city in `WX_PLACE/WX_LAT/WX_LON` in PodView.java), small analog clock, battery ring,
   calendar, moon phase, sleep timer, storage.
-- **Now Playing**: three styles, picked in Settings: "Album widget" (art card with glass buttons),
-  "Classic" (art left, controls right) or "Full screen" (album widget edge to edge).
+- **Now Playing**: four styles, picked in Settings: "Album widget" (art card with glass buttons),
+  "Classic" (art left, controls right), "Full screen" (album widget edge to edge) or "Lyrics"
+  (Apple Music big-screen look: art and controls left, time-synced lyrics scrolling on the right).
+  Lyrics come from [LRCLIB](https://lrclib.net) (free, no key); songs without lyrics there say so.
 - **Apps**: 5 or 4 per row (Settings), tinted glass tiles, Cuscon icons.
 - **Settings** (SaranPod's own): Now Playing style, appearance, button hints (fade/always/off),
   hello, lock screen, apps per row, Android Settings.

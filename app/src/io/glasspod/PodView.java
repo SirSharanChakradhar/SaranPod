@@ -642,7 +642,7 @@ public class PodView extends View {
             case NOW:
                 if (ok) { npActivate(); return true; }
                 if (dy != 0) {
-                    int[] order = npStyle == 1 ? new int[]{2, 0, 1} : new int[]{0, 1, 2};
+                    int[] order = npStyle == 1 ? new int[]{2, 0, 1} : npStyle == 3 ? new int[]{1, 2, 0} : new int[]{0, 1, 2};
                     int idx = 0; for (int i = 0; i < 3; i++) if (order[i] == npRow) idx = i;
                     npRow = order[Math.max(0, Math.min(2, idx + dy))]; invalidate(); return true;
                 }
@@ -698,6 +698,11 @@ public class PodView extends View {
             if (row == 2) return new float[]{610 + col * 130, 390};
             if (row == 0) return new float[]{610 + col * 130, 500};
             return new float[]{512, 610};
+        }
+        if (npStyle == 3) {   // lyrics: controls under the art on the left
+            if (row == 1) return new float[]{LX, 574};
+            if (row == 2) return new float[]{LX + (col - 1) * 84, 636};
+            return new float[]{LX + (col - 1) * 84, 694};
         }
         if (npStyle == 2) {   // full screen
             if (row == 0) return new float[]{DW - 36 - 31 - (2 - col) * 76, 112};
@@ -798,7 +803,7 @@ public class PodView extends View {
         else c.save();
         switch (screenId) {
             case HOME: drawHome(c); break;
-            case NOW: drawNow(c); break;
+            case NOW: drawNow(c); anim |= lyrAnim; break;
             case APPS: drawApps(c); break;
             case CC: drawCC(c); break;
             case LOCK: anim |= drawLock(c, now); break;
@@ -811,6 +816,7 @@ public class PodView extends View {
         drawHints(c, hintDark);
         drawVolumeHud(c, now);
         c.restore();
+        if (screenId == NOW && npStyle == 3 && playing() && !anim) postInvalidateDelayed(200);   // keep lyrics in time
         if (anim || now < volumeHudUntil || now < toastUntil || now - hintAt < 3100) postInvalidateOnAnimation();
     }
 
@@ -1006,6 +1012,7 @@ public class PodView extends View {
     // NOW PLAYING --------------------------------------------------------
 
     void drawNow(Canvas c) {
+        lyrAnim = false;
         if (npStyle == 1 && metaStr(MediaMetadata.METADATA_KEY_TITLE) != null) { drawStatus(c, Color.WHITE, true, 52); drawNowClassic(c); return; }
         drawStatus(c, Color.WHITE, true, 52);
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
@@ -1017,6 +1024,7 @@ public class PodView extends View {
             return;
         }
         if (npStyle == 2) { drawNowFull(c, title); return; }
+        if (npStyle == 3) { drawNowLyrics(c, title); return; }
         // Album-art widget (Pinterest refs): art fills a rounded square inside a glass frame, controls on top
         float sc = 0.94f + 0.06f * artScale;
         RectF card = new RectF(DW / 2 - 300 * sc, 384 - 300 * sc, DW / 2 + 300 * sc, 384 + 300 * sc);
@@ -1085,6 +1093,212 @@ public class PodView extends View {
         setShader(new LinearGradient(0, 0, 0, 600, new int[]{0x66000000, 0x00000000, 0x00000000, 0xb3000000},
                 new float[]{0f, 0.28f, 0.55f, 1f}, Shader.TileMode.CLAMP)); }};
     final Paint shadeTop = shadeCard;
+
+    // LYRICS NOW PLAYING (Apple Music on a big screen: art + controls left, synced lyrics right) ----
+
+    static final float LX = 236;   // centre of the left column
+    static class Lyr { long t; String s; Lyr(long t, String s) { this.t = t; this.s = s; } }
+    List<Lyr> lyr; boolean lyrSynced, lyrAnim; String lyrKey = "", lyrState = "", lyrWrapKey;
+    List<String[]> lyrWrap; float lyrOff = -1; TextPaint lyrDim;
+    final java.util.HashMap<String, Object[]> lyrCache = new java.util.HashMap<>();
+
+    @SuppressWarnings("unchecked")
+    void ensureLyrics(final String title, final String artist, final long dur) {
+        final String key = title + "|" + artist;
+        if (key.equals(lyrKey)) return;
+        lyrKey = key; lyr = null; lyrWrap = null; lyrOff = -1;
+        Object[] hit = lyrCache.get(key);
+        if (hit != null) { lyr = (List<Lyr>) hit[0]; lyrSynced = (Boolean) hit[1]; lyrState = (String) hit[2]; return; }
+        lyrState = "Loading lyrics…";
+        final String album = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
+        new Thread(() -> {
+            final Object[] r = fetchLyrics(title, artist, album, dur);
+            ui.post(() -> {
+                lyrCache.put(key, r);
+                if (key.equals(lyrKey)) { lyr = (List<Lyr>) r[0]; lyrSynced = (Boolean) r[1]; lyrState = (String) r[2]; lyrWrap = null; lyrOff = -1; }
+                invalidate();
+            });
+        }).start();
+    }
+
+    static String http(String u) throws Exception {
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+        h.setConnectTimeout(8000); h.setReadTimeout(10000);
+        h.setRequestProperty("User-Agent", "SaranPod (https://github.com/SirSharanChakradhar/SaranPod)");
+        if (h.getResponseCode() != 200) return null;
+        StringBuilder sb = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(h.getInputStream(), "UTF-8"))) {
+            for (String l; (l = r.readLine()) != null; ) sb.append(l).append('\n');
+        }
+        return sb.toString();
+    }
+
+    static String enc(String s) { try { return java.net.URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }
+
+    /** Lyrics from LRCLIB (free, no key; the same source LRCGET uses). Returns {list, synced, status}. */
+    static Object[] fetchLyrics(String title, String artist, String album, long dur) {
+        String a1 = artist.split(",| & | feat\\.? | ft\\.? | x ")[0].trim();
+        String t1 = title.replaceAll("\\s*[\\(\\[].*?[\\)\\]]", "").replaceAll("\\s+-\\s+.*$", "").trim();
+        try {
+            if (dur > 0) {
+                String b = http("https://lrclib.net/api/get?track_name=" + enc(title) + "&artist_name=" + enc(artist)
+                        + (album != null ? "&album_name=" + enc(album) : "") + "&duration=" + dur / 1000);
+                if (b != null) { Object[] r = parseLrclib(new org.json.JSONObject(b)); if (r != null) return r; }
+            }
+            String b = http("https://lrclib.net/api/search?track_name=" + enc(t1) + "&artist_name=" + enc(a1));
+            if (b != null) {
+                org.json.JSONArray arr = new org.json.JSONArray(b);
+                org.json.JSONObject best = null; double bestD = 1e9;
+                for (int pass = 0; pass < 2 && best == null; pass++)
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject j = arr.getJSONObject(i);
+                        if (pass == 0 && j.isNull("syncedLyrics")) continue;
+                        if (pass == 1 && j.isNull("plainLyrics")) continue;
+                        double d = dur > 0 ? Math.abs(j.optDouble("duration", 0) - dur / 1000.0) : i;
+                        if (d < bestD) { bestD = d; best = j; }
+                    }
+                if (best != null) { Object[] r = parseLrclib(best); if (r != null) return r; }
+            }
+            // last try: title only, accepted only when the song length matches (artist names differ between libraries)
+            if (dur > 0) {
+                b = http("https://lrclib.net/api/search?q=" + enc(t1));
+                if (b != null) {
+                    org.json.JSONArray arr = new org.json.JSONArray(b);
+                    org.json.JSONObject best = null; double bestD = 3.01;
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject j = arr.getJSONObject(i);
+                        if (j.isNull("syncedLyrics") && j.isNull("plainLyrics")) continue;
+                        double d = Math.abs(j.optDouble("duration", 0) - dur / 1000.0) + (j.isNull("syncedLyrics") ? 1 : 0);
+                        if (d < bestD) { bestD = d; best = j; }
+                    }
+                    if (best != null) { Object[] r = parseLrclib(best); if (r != null) return r; }
+                }
+            }
+            return new Object[]{null, false, "No lyrics for this song"};
+        } catch (Throwable t) {
+            return new Object[]{null, false, "Lyrics need the internet"};
+        }
+    }
+
+    static Object[] parseLrclib(org.json.JSONObject j) {
+        if (j.optBoolean("instrumental")) return new Object[]{null, false, "♪  Instrumental"};
+        List<Lyr> out = new ArrayList<>();
+        if (!j.isNull("syncedLyrics")) {
+            java.util.regex.Pattern ts = java.util.regex.Pattern.compile("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]");
+            for (String line : j.optString("syncedLyrics").split("\n")) {
+                java.util.regex.Matcher m = ts.matcher(line);
+                List<Long> times = new ArrayList<>(); int end = 0;
+                while (m.find()) { times.add((long) (Integer.parseInt(m.group(1)) * 60000L + Double.parseDouble(m.group(2)) * 1000)); end = m.end(); }
+                String text = line.substring(end).trim();
+                for (long t : times) out.add(new Lyr(t, text.isEmpty() ? "♪" : text));
+            }
+            java.util.Collections.sort(out, (x, y) -> Long.compare(x.t, y.t));
+            if (!out.isEmpty()) return new Object[]{out, true, ""};
+        }
+        if (!j.isNull("plainLyrics")) {
+            for (String line : j.optString("plainLyrics").split("\n")) if (!line.trim().isEmpty()) out.add(new Lyr(-1, line.trim()));
+            if (!out.isEmpty()) return new Object[]{out, false, ""};
+        }
+        return null;
+    }
+
+    static String[] wrap(String s, Paint p, float w) {
+        List<String> rows = new ArrayList<>(); StringBuilder cur = new StringBuilder();
+        for (String word : s.split(" ")) {
+            String t = cur.length() == 0 ? word : cur + " " + word;
+            if (p.measureText(t) > w && cur.length() > 0) { rows.add(cur.toString()); cur = new StringBuilder(word); }
+            else { cur.setLength(0); cur.append(t); }
+        }
+        if (cur.length() > 0) rows.add(cur.toString());
+        return rows.toArray(new String[0]);
+    }
+
+    void drawNowLyrics(Canvas c, String title) {
+        c.drawColor(0x40000000);
+        // left: art, title, artist, progress, controls
+        float s = 320;
+        RectF ar = new RectF(LX - s / 2, 96, LX + s / 2, 96 + s);
+        Gfx.shadow(c, ar, 16, 3f);
+        if (art != null) Gfx.round(c, art, ar, 16, 255);
+        else { Gfx.pill(c, ar, 16, 0xff2c2c30); Gfx.glyph(c, "music", LX, ar.centerY(), 100, 0x66ffffff); }
+        TextPaint tt = Gfx.text(Gfx.BOLD, 26, Color.WHITE); tt.setTextAlign(Paint.Align.CENTER);
+        TextPaint aa = Gfx.text(Gfx.MED, 19, 0xb3ffffff); aa.setTextAlign(Paint.Align.CENTER);
+        c.drawText(Gfx.fit(title, tt, 380), LX, 470, tt);
+        c.drawText(Gfx.fit(artist(), aa, 380), LX, 500, aa);
+        float pl = LX - 170, pr = LX + 170, py = npPos(1, 0)[1];
+        boolean pf = npRow == 1;
+        Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pr, py + (pf ? 4 : 2.5f)), 4, 0x40ffffff);
+        Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pl + (pr - pl) * progress(), py + (pf ? 4 : 2.5f)), 4, 0xe6ffffff);
+        dotPaint.setColor(Color.WHITE); c.drawCircle(pl + (pr - pl) * progress(), py, pf ? 9 : 6, dotPaint);
+        if (pf) Gfx.glow(c, pl + (pr - pl) * progress(), py, 36, 1f);
+        TextPaint tm = Gfx.text(Gfx.MED, 15, 0x99ffffff);
+        c.drawText(mmss(position()), pl, py + 26, tm);
+        tm.setTextAlign(Paint.Align.RIGHT);
+        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 26, tm);
+        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 58 : 46, 1f); }
+        float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
+        Gfx.skip(c, p0[0], p0[1], 34, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 40, f(2, 1)); else Gfx.play(c, p1[0] + 3, p1[1], 40, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 34, f(2, 2), true);
+        String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
+        boolean[] on = {sh != null && sh.contains("_on"), rp != null && rp.contains("_on"), fv != null && !fv.contains("border")};
+        String[] ids = {"shuffle", "repeat", "heart"};
+        for (int i = 0; i < 3; i++) {
+            float[] q = npPos(0, i);
+            if (npRow == 0 && npCol == i) Gfx.glow(c, q[0], q[1], 40, 1f);
+            Gfx.glyph(c, ids[i], q[0], q[1], 24, on[i] ? 0xffff375f : f(0, i));
+        }
+        if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 8, q[1] - 5, Gfx.text(Gfx.BOLD, 12, 0xffff375f)); }
+
+        // right: lyrics
+        ensureLyrics(title, artist(), duration());
+        drawLyrics(c, 500, DW - 48);
+    }
+
+    void drawLyrics(Canvas c, float x0, float x1) {
+        List<Lyr> L = lyr;
+        if (L == null || L.isEmpty()) {
+            TextPaint m = Gfx.text(Gfx.BOLD, 28, 0x80ffffff);
+            c.drawText(lyrState.isEmpty() ? "No lyrics for this song" : lyrState, x0, 392, m);
+            return;
+        }
+        TextPaint on = Gfx.text(Gfx.BOLD, 33, Color.WHITE);
+        if (lyrWrap == null || !lyrKey.equals(lyrWrapKey)) {
+            lyrWrap = new ArrayList<>();
+            for (Lyr l : L) lyrWrap.add(wrap(l.s, on, x1 - x0));
+            lyrWrapKey = lyrKey;
+        }
+        long pos = position();
+        int cur = 0;
+        if (lyrSynced) { for (int i = 0; i < L.size(); i++) { if (L.get(i).t <= pos + 250) cur = i; else break; } }
+        else cur = Math.round(progress() * (L.size() - 1));
+        float lh = 42, gap = 24, acc = 0;
+        float[] ys = new float[L.size()];
+        for (int i = 0; i < L.size(); i++) { ys[i] = acc; acc += lyrWrap.get(i).length * lh + gap; }
+        float target = ys[cur];
+        if (lyrOff < 0) lyrOff = target;
+        else if (Math.abs(target - lyrOff) > 0.5f) { lyrOff += (target - lyrOff) * 0.16f; lyrAnim = true; }
+        else lyrOff = target;
+        float base = 300 - lyrOff;
+        if (lyrDim == null) lyrDim = new TextPaint(on);   // own paint: Gfx.text returns one shared paint per size
+        TextPaint off = lyrDim;
+        c.save(); c.clipRect(x0 - 20, 76, DW, DH);
+        for (int i = 0; i < L.size(); i++) {
+            String[] rows = lyrWrap.get(i);
+            float y = base + ys[i];
+            if (y > DH + 40) break;
+            if (y + rows.length * lh < 60) continue;
+            Paint p = on;
+            if (i != cur) {
+                int d = Math.abs(i - cur);
+                int al = i < cur ? Math.max(0x1a, 0x40 - d * 8) : Math.max(0x22, 0x66 - d * 10);
+                off.setColor((al << 24) | 0xffffff); p = off;
+            }
+            for (int r = 0; r < rows.length; r++) c.drawText(rows[r], x0, y + lh * (r + 1) - 8, p);
+        }
+        c.restore();
+        if (!lyrSynced) { TextPaint n = Gfx.text(Gfx.MED, 15, 0x66ffffff); c.drawText("Lyrics not time-synced", x0, DH - 24, n); }
+    }
 
     // FULL-SCREEN NOW PLAYING (album card style stretched edge to edge for the Brick) ----
 
@@ -1440,7 +1654,7 @@ public class PodView extends View {
 
     String settingValue(int i) {
         switch (i) {
-            case 0: return npStyle == 0 ? "Album widget" : npStyle == 1 ? "Classic" : "Full screen";
+            case 0: return new String[]{"Album widget", "Classic", "Full screen", "Lyrics"}[npStyle];
             case 1: return theme == 0 ? "Auto" : theme == 1 ? "Light" : "Dark";
             case 2: return hintMode == 0 ? "Fade away" : hintMode == 1 ? "Always" : "Off";
             case 3: return helloOn ? "On" : "Off";
@@ -1453,7 +1667,7 @@ public class PodView extends View {
     void changeSetting(int i, int d) {
         SharedPreferences.Editor e = prefs.edit();
         switch (i) {
-            case 0: npStyle = (npStyle + (d > 0 ? 1 : 2)) % 3; e.putInt("npStyle", npStyle); npRow = 2; npCol = 1; break;
+            case 0: npStyle = (npStyle + (d > 0 ? 1 : 3)) % 4; e.putInt("npStyle", npStyle); npRow = 2; npCol = 1; break;
             case 1: theme = (theme + (d > 0 ? 1 : 2)) % 3; e.putInt("theme", theme); break;
             case 2: hintMode = (hintMode + (d > 0 ? 1 : 2)) % 3; e.putInt("hints", hintMode); hintAt = SystemClock.uptimeMillis(); break;
             case 3: helloOn = !helloOn; e.putBoolean("hello", helloOn); break;
