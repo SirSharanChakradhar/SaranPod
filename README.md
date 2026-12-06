@@ -81,7 +81,8 @@ One-time grants (done from adb on 2026-12-06):
 
 On Android every piece Pod needs (home intent, media sessions, package list, settings) is a Java API,
 so a Rust app would still need a Java layer plus JNI and its own text rendering. Pod is already
-lightweight: no AndroidX, no Compose, ~40 KB of code; the APK size is the SF Pro fonts.
+lightweight: no AndroidX, no Compose, no libraries. The release APK is about 58 KB. If you add the SF Pro
+fonts yourself it grows to about 8.5 MB, because the fonts are almost all of that size.
 The glass is "baked" (blurred once into a 64 px bitmap and stretched), not a live shader.
 
 ## Credits
