@@ -91,6 +91,7 @@ public class PodView extends View {
         npStyle = prefs.getInt("npStyle", 0); hintMode = prefs.getInt("hints", 0);
         helloOn = prefs.getBoolean("hello", true); lockOn = prefs.getBoolean("lock", true);
         COLS = prefs.getInt("cols", 5); PER = COLS * ROWS;
+        iconPack = prefs.getString("iconPack", DEFAULT_PACK);
         if (!helloOn) helloAt = 0;
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         setFocusable(true); setFocusableInTouchMode(true);
@@ -231,35 +232,133 @@ public class PodView extends View {
 
     // ------------------------------------------------------------------ wallpaper (no music)
 
+    /** Built-in wallpapers, then any picture in WALL_DIR. Saved as the pref "wall" (built-in index or file name). */
+    static final String WALL_DIR = "/sdcard/Pictures/SaranPod";
+    static final String[] BUILTIN = {"Pastel", "Midnight", "Sunset", "Aqua"};
+    static final int[][][] BLOBS = {
+        {{20, 20, 70, 0xff7fb2ff}, {110, 15, 60, 0xffc9b8ff}, {100, 90, 70, 0xffffc2d9}, {25, 90, 60, 0xffa5e3ff}, {64, 50, 40, 0xfff4f7ff}},
+        {{20, 20, 70, 0xff2a2f7a}, {110, 20, 60, 0xff5b2a86}, {100, 90, 70, 0xff0f4c75}, {25, 90, 60, 0xff1b1b3a}, {70, 55, 35, 0xff3a6ea5}},
+        {{20, 20, 70, 0xffff9a5a}, {110, 15, 60, 0xffff5e7e}, {100, 90, 70, 0xff8a4fff}, {25, 90, 60, 0xffffc66b}, {64, 50, 40, 0xffff7aa2}},
+        {{20, 20, 70, 0xff3dd6c6}, {110, 15, 60, 0xff4aa8ff}, {100, 90, 70, 0xff7cf2b0}, {25, 90, 60, 0xff1e90a8}, {64, 50, 40, 0xffbff6ff}}};
+    static final int[] BASE = {0xffdfe8f7, 0xff101226, 0xffffb38a, 0xff9fe3ea};
+
+    List<String> wallChoices() {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < BUILTIN.length; i++) l.add("builtin:" + i);
+        java.io.File[] fs = new java.io.File(WALL_DIR).listFiles();
+        if (fs != null) {
+            Arrays.sort(fs);
+            for (java.io.File f : fs) if (f.getName().toLowerCase(Locale.US).matches(".*\\.(jpe?g|png|webp|heic)")) l.add(f.getName());
+        }
+        return l;
+    }
+
+    String wallName() {
+        String w = prefs.getString("wall", "builtin:0");
+        if (w.startsWith("builtin:")) return BUILTIN[Math.min(BUILTIN.length - 1, Integer.parseInt(w.substring(8)))];
+        String n = w.replaceFirst("\\.[^.]+$", "");
+        return n.length() > 18 ? n.substring(0, 17) + "…" : n;
+    }
+
+    void stepWallpaper(int d) {
+        List<String> l = wallChoices();
+        int i = l.indexOf(prefs.getString("wall", "builtin:0"));
+        String next = l.get(((i < 0 ? 0 : i) + d + l.size()) % l.size());
+        prefs.edit().putString("wall", next).apply();
+        if (l.size() <= BUILTIN.length) { toast = "Put pictures in Pictures/SaranPod"; toastUntil = SystemClock.uptimeMillis() + 2200; }
+        new Thread(() -> { final Bitmap[] r = loadWallpaper(next); ui.post(() -> { setWall(r); invalidate(); }); }).start();
+    }
+
+    void setWall(Bitmap[] r) {
+        if (r == null) return;
+        wall = r[0]; wallBlur = r[1]; wallLuma = Gfx.luma(wallBlur);
+        if (art == null) { artLuma = wallLuma; artTint = Gfx.avg(wallBlur); }
+    }
+
+    /** {wallpaper, blurred}. Pictures are centre-cropped to the screen. */
+    Bitmap[] loadWallpaper(String w) {
+        try {
+            if (!w.startsWith("builtin:")) {
+                String path = WALL_DIR + "/" + w;
+                BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(path, o);
+                if (o.outWidth > 0) {
+                    int ss = 1; while (o.outWidth / (ss * 2) >= DW && o.outHeight / (ss * 2) >= DH) ss *= 2;
+                    o = new BitmapFactory.Options(); o.inSampleSize = ss;
+                    Bitmap src = BitmapFactory.decodeFile(path, o);
+                    if (src != null) {
+                        Bitmap b = Bitmap.createBitmap((int) DW, (int) DH, Bitmap.Config.ARGB_8888);
+                        Gfx.cover(new Canvas(b), src, screen, new Paint(Paint.FILTER_BITMAP_FLAG));
+                        src.recycle();
+                        return new Bitmap[]{b, Gfx.blur(b, 3)};
+                    }
+                }
+                w = "builtin:0";
+            }
+            int k = Math.min(BUILTIN.length - 1, Integer.parseInt(w.substring(8)));
+            return gradientWall(k);
+        } catch (Throwable t) { return gradientWall(0); }
+    }
+
     void makeWallpaper() {
+        Bitmap[] r = loadWallpaper(prefs.getString("wall", "builtin:0"));
+        setWall(r);
+    }
+
+    Bitmap[] gradientWall(int k) {
         int w = 128, h = 96;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
-        c.drawColor(0xffdfe8f7);
+        c.drawColor(BASE[k]);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        int[][] blobs = {{20, 20, 70, 0xff7fb2ff}, {110, 15, 60, 0xffc9b8ff}, {100, 90, 70, 0xffffc2d9},
-                {25, 90, 60, 0xffa5e3ff}, {64, 50, 40, 0xfff4f7ff}};
-        for (int[] o : blobs) {
+        for (int[] o : BLOBS[k]) {
             p.setShader(new RadialGradient(o[0], o[1], o[2], o[3], o[3] & 0x00ffffff, Shader.TileMode.CLAMP));
             c.drawCircle(o[0], o[1], o[2], p);
         }
-        wall = Gfx.blur(b, 1);
-        wall = Bitmap.createScaledBitmap(wall, 256, 192, true);
-        wallBlur = Gfx.blur(wall, 3);
-        wallLuma = Gfx.luma(wallBlur);
+        Bitmap wl = Bitmap.createScaledBitmap(Gfx.blur(b, 1), 256, 192, true);
+        return new Bitmap[]{wl, Gfx.blur(wl, 3)};
     }
 
     // ------------------------------------------------------------------ apps
 
     void loadApps() { apps.clear(); apps.addAll(readApps()); }
 
-    static final String ICON_PACK = "com.froxot.cuscon.foss";
+    static final String DEFAULT_PACK = "com.froxot.cuscon.foss";
+    String iconPack = DEFAULT_PACK;   // "" = the apps' own icons
+
+    /** Installed icon packs (the ADW / Nova theme intents that nearly every pack declares). */
+    List<String> iconPacks() {
+        LinkedHashSet<String> l = new LinkedHashSet<>(); l.add("");
+        PackageManager pm = ctx.getPackageManager();
+        for (String a : new String[]{"org.adw.launcher.THEMES", "com.novalauncher.THEME", "com.gau.go.launcherex.theme", "com.teslacoilsw.launcher.THEME"})
+            for (ResolveInfo r : pm.queryIntentActivities(new Intent(a), 0)) l.add(r.activityInfo.packageName);
+        try { pm.getPackageInfo(DEFAULT_PACK, 0); l.add(DEFAULT_PACK); } catch (Exception ignored) {}
+        return new ArrayList<>(l);
+    }
+
+    String packName() {
+        if (iconPack.isEmpty()) return "App icons";
+        try { PackageManager pm = ctx.getPackageManager(); return pm.getApplicationLabel(pm.getApplicationInfo(iconPack, 0)).toString(); }
+        catch (Exception e) { return "App icons"; }
+    }
+
+    void stepIconPack(int d) {
+        List<String> l = iconPacks();
+        int i = l.indexOf(iconPack);
+        iconPack = l.get(((i < 0 ? 0 : i) + d + l.size()) % l.size());
+        prefs.edit().putString("iconPack", iconPack).apply();
+        iconMap = null; iconRes = null;
+        if (l.size() == 1) { toast = "No icon packs installed"; toastUntil = SystemClock.uptimeMillis() + 1800; }
+        new Thread(() -> { final List<App> nl = readApps(); ui.post(() -> { apps.clear(); apps.addAll(nl); invalidate(); }); }).start();
+    }
 
     /** Cuscon icon pack: appfilter.xml maps ComponentInfo{pkg/cls} to a drawable name. */
     Map<String, Integer> iconMap = null; Resources iconRes = null;
 
     void loadIconPack() {
         iconMap = new HashMap<>();
+        final String ICON_PACK = iconPack;
+        if (ICON_PACK.isEmpty()) { iconRes = null; return; }
         try {
             Context pc = ctx.createPackageContext(ICON_PACK, 0);
             iconRes = pc.getResources();
@@ -324,9 +423,10 @@ public class PodView extends View {
     Bitmap cachedIcon(PackageManager pm, String pkg, ResolveInfo r) {
         long ver = 0, packVer = 0;
         try { ver = pm.getPackageInfo(pkg, 0).lastUpdateTime; } catch (Throwable ignored) {}
-        try { packVer = pm.getPackageInfo(ICON_PACK, 0).lastUpdateTime; } catch (Throwable ignored) {}
+        String pack = iconPack;
+        try { if (!pack.isEmpty()) packVer = pm.getPackageInfo(pack, 0).lastUpdateTime; } catch (Throwable ignored) {}
         java.io.File dir = new java.io.File(ctx.getFilesDir(), "icons3"); dir.mkdirs();
-        java.io.File f = new java.io.File(dir, pkg + "_" + ver + "_" + packVer + ".png");
+        java.io.File f = new java.io.File(dir, pkg + "_" + ver + "_" + (pack.isEmpty() ? "none" : pack) + "_" + packVer + ".png");
         if (f.exists()) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null) return b; }
         Bitmap b = packIcon(pkg, r.activityInfo.name);
         if (b != null) keyWhite(b);                       // Cuscon pngs: drop a white square if they have one
@@ -695,23 +795,133 @@ public class PodView extends View {
     /** Centres of the Now Playing controls (card is 600x600 centred at 512,384). */
     float[] npPos(int row, int col) {
         if (npStyle == 1) {   // classic: art left, controls right
-            if (row == 2) return new float[]{610 + col * 130, 390};
-            if (row == 0) return new float[]{610 + col * 130, 500};
-            return new float[]{512, 610};
+            if (row == 2) return new float[]{620 + col * 150, 420};
+            if (row == 0) return new float[]{620 + col * 150, 530};
+            return new float[]{512, 628};
         }
         if (npStyle == 3) {   // lyrics: controls under the art on the left
-            if (row == 1) return new float[]{LX, 574};
-            if (row == 2) return new float[]{LX + (col - 1) * 84, 636};
-            return new float[]{LX + (col - 1) * 84, 694};
+            if (row == 1) return new float[]{LX, 566};
+            if (row == 2) return new float[]{LX + (col - 1) * 112, 640};
+            return new float[]{LX + (col - 1) * 112, 712};
         }
         if (npStyle == 2) {   // full screen
-            if (row == 0) return new float[]{DW - 36 - 31 - (2 - col) * 76, 112};
-            if (row == 1) return new float[]{512, 652};
-            return new float[]{512 + (col - 1) * 150, 714};
+            if (row == 0) return new float[]{DW - 36 - 40 - (2 - col) * 96, 120};
+            if (row == 1) return new float[]{512, 636};
+            return new float[]{512 + (col - 1) * 170, 704};
         }
-        if (row == 0) return new float[]{512 + 300 - 20 - 31 - (2 - col) * 74, 84 + 20 + 34};
-        if (row == 1) return new float[]{512, 84 + 480};
-        return new float[]{512 + (col - 1) * 120, 84 + 548};
+        if (row == 0) return new float[]{512 + 300 - 20 - 38 - (2 - col) * 90, 84 + 20 + 40};
+        if (row == 1) return new float[]{512, 84 + 470};
+        return new float[]{512 + (col - 1) * 150, 84 + 545};
+    }
+
+    // ------------------------------------------------------------------ audio quality badge
+
+    volatile String[] quality; String qualKey = "";
+
+    /** {label, detail} for the current song, e.g. {"Lossless", "24-bit · 44.1 kHz"}; null until known. */
+    String[] quality() {
+        String t = metaStr(MediaMetadata.METADATA_KEY_TITLE);
+        if (t == null) return null;
+        final long dur = duration();
+        final String key = t + "|" + dur + "|" + (mc == null ? "" : mc.getPackageName());
+        if (!key.equals(qualKey)) {
+            qualKey = key; quality = null;
+            final String pkg = mc == null ? "" : mc.getPackageName(), artist = artist();
+            new Thread(() -> {
+                String[] q = MUSIC_PKG.equals(pkg) ? symfoniumQuality(t, dur) : null;
+                if (q == null) q = fileQuality(t, artist, dur);
+                final String[] r = q;
+                ui.post(() -> { if (key.equals(qualKey)) { quality = r; invalidate(); } });
+            }).start();
+        }
+        return quality;
+    }
+
+    /** Symfonium keeps codec / bitrate / sample rate / bit depth for every song in its database (read with root). */
+    String[] symfoniumQuality(String title, long dur) {
+        try {
+            java.io.File f = new java.io.File(ctx.getCacheDir(), "q.sql");
+            String tq = title.replace("'", "''");
+            try (java.io.FileWriter w = new java.io.FileWriter(f)) {
+                w.write("select codec, bitrate, sample_rate, bits_per_sample, channel_count from songs where title = '" + tq
+                        + "' order by min(abs(duration - " + dur + "), abs(duration * 1000 - " + dur + ")) limit 1;\n");
+            }
+            String out = Root.run("sqlite3 -readonly /data/data/" + MUSIC_PKG + "/databases/database.db < " + f.getPath());
+            if (out == null || !out.contains("|")) return null;
+            String[] v = out.split("\n")[0].split("\\|", -1);
+            return describe(v[0], num(v[1]), num(v[2]), num(v[3]), num(v[4]));
+        } catch (Throwable e) { return null; }
+    }
+
+    static int num(String s) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; } }
+
+    /** Other players: find the file in MediaStore and read its format. */
+    String[] fileQuality(String title, String artist, long dur) {
+        try (android.database.Cursor cu = ctx.getContentResolver().query(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                new String[]{android.provider.MediaStore.Audio.Media.DATA, android.provider.MediaStore.Audio.Media.DURATION},
+                android.provider.MediaStore.Audio.Media.TITLE + "=?", new String[]{title}, null)) {
+            String path = null; long best = Long.MAX_VALUE;
+            while (cu != null && cu.moveToNext()) { long d = Math.abs(cu.getLong(1) - dur); if (d < best) { best = d; path = cu.getString(0); } }
+            if (path == null) return null;
+            android.media.MediaExtractor ex = new android.media.MediaExtractor();
+            try {
+                ex.setDataSource(path);
+                for (int i = 0; i < ex.getTrackCount(); i++) {
+                    android.media.MediaFormat m = ex.getTrackFormat(i);
+                    String mime = m.getString(android.media.MediaFormat.KEY_MIME);
+                    if (mime == null || !mime.startsWith("audio/")) continue;
+                    int sr = m.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE) ? m.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE) : 0;
+                    int ch = m.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT) ? m.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT) : 0;
+                    int br = m.containsKey(android.media.MediaFormat.KEY_BIT_RATE) ? m.getInteger(android.media.MediaFormat.KEY_BIT_RATE) / 1000 : 0;
+                    int bits = 0;
+                    if (m.containsKey("bits-per-sample")) bits = m.getInteger("bits-per-sample");
+                    else if (m.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                        int e = m.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING);
+                        bits = e == 21 ? 24 : e == 4 || e == 22 ? 32 : 16;
+                    }
+                    if (br == 0) { long bytes = new java.io.File(path).length(); if (dur > 0) br = (int) (bytes * 8 / dur); }
+                    return describe(mime.substring(6), br, sr, bits, ch);
+                }
+            } finally { ex.release(); }
+        } catch (Throwable e) { }
+        return null;
+    }
+
+    /** Apple Music wording: Lossless up to 48 kHz, Hi-Res Lossless above; lossy shows codec and bitrate. */
+    static String[] describe(String codec, int kbps, int sr, int bits, int ch) {
+        String c = codec == null ? "" : codec.toLowerCase(Locale.US);
+        String khz = sr <= 0 ? "" : (sr % 1000 == 0 ? (sr / 1000) + "" : String.format(Locale.US, "%.1f", sr / 1000f)) + " kHz";
+        boolean lossless = c.contains("flac") || c.contains("alac") || c.contains("wav") || c.contains("aif") || c.contains("raw") || c.contains("pcm") || c.contains("ape") || c.contains("wv");
+        String label;
+        if (ch > 2) label = "Surround";
+        else if (lossless) label = sr > 48000 ? "Hi-Res Lossless" : "Lossless";
+        else label = c.contains("mpeg") || c.contains("mp3") ? "MP3" : c.contains("mp4") || c.contains("aac") || c.contains("m4a") ? "AAC"
+                : c.contains("opus") ? "Opus" : c.contains("vorbis") || c.contains("ogg") ? "Ogg" : c.isEmpty() ? "" : c.toUpperCase(Locale.US);
+        if (label.isEmpty()) return null;
+        String detail;
+        if (lossless || ch > 2) detail = (bits > 0 ? bits + "-bit · " : "") + khz;
+        else detail = kbps > 0 ? kbps + " kbps" : khz;
+        if (ch > 2) detail = ch + " channels · " + detail;
+        return new String[]{label, detail.replaceAll(" · $", "")};
+    }
+
+    /** Apple-Music-style quality pill. align: 0 starts at x, 1 centred on x. Returns its width. */
+    float drawBadge(Canvas c, float x, float cy, int align, float scale) {
+        String[] q = quality();
+        if (q == null) return 0;
+        TextPaint lp = Gfx.text(Gfx.SEMI, 20 * scale, 0xf2ffffff), dp = Gfx.text(Gfx.MED, 18 * scale, 0xb3ffffff);
+        float ic = 24 * scale, pad = 14 * scale, gap = 8 * scale;
+        float w = pad + ic + gap + lp.measureText(q[0]) + (q[1].isEmpty() ? 0 : gap * 1.5f + dp.measureText(q[1])) + pad;
+        float h = 36 * scale, l = align == 1 ? x - w / 2 : x;
+        RectF r = new RectF(l, cy - h / 2, l + w, cy + h / 2);
+        Gfx.glass(c, r, h / 2, bgBlur(), screen, true, 1f);
+        Paint wp = Gfx.icon(0xf2ffffff, 2.6f * scale);    // lossless mark: a little waveform
+        float bx = l + pad; float[] hs = {0.35f, 0.7f, 1f, 0.55f, 0.85f, 0.4f};
+        for (int i = 0; i < hs.length; i++) { float xx = bx + i * ic / (hs.length - 1), hh = ic * 0.42f * hs[i]; c.drawLine(xx, cy - hh, xx, cy + hh, wp); }
+        float tx = bx + ic + gap;
+        c.drawText(q[0], tx, cy + 7 * scale, lp);
+        if (!q[1].isEmpty()) c.drawText(q[1], tx + lp.measureText(q[0]) + gap * 1.5f, cy + 6.5f * scale, dp);
+        return w;
     }
 
     /** Colour for a Now Playing control: bright when focused. */
@@ -890,14 +1100,20 @@ public class PodView extends View {
         // right side: big clock over the wallpaper, or the song over its art
         boolean onDark = (art != null ? artLuma : wallLuma) < 0.55f;
         int rf = onDark ? Color.WHITE : 0xff15151a;
-        if (art == null) {
-            TextPaint clk = Gfx.text(Gfx.BOLD, 150, rf);
+        if (art == null || !playing()) {
+            // nothing playing: big Liquid Glass clock and date over the wallpaper (or the paused song's art)
+            TextPaint clk = Gfx.text(Gfx.BOLD, 160, rf);
             clk.setTextAlign(Paint.Align.CENTER);
-            clk.setShadowLayer(onDark ? 20 : 0, 0, 4, 0x55000000);
-            c.drawText(timeStr, 730, 380, clk);
-            TextPaint dd = Gfx.text(Gfx.SEMI, 28, onDark ? 0xccffffff : 0x9915151a);
+            Gfx.glassText(c, timeStr, 730, 380, clk, bgBlur(), screen, !onDark);
+            TextPaint dd = Gfx.text(Gfx.BOLD, 34, rf);
             dd.setTextAlign(Paint.Align.CENTER);
-            c.drawText(dateStr, 730, 430, dd);
+            Gfx.glassText(c, dateStr, 730, 436, dd, bgBlur(), screen, !onDark);
+            if (art != null && title != null) {
+                c.drawRect(436, 420, DW, DH, bottomShade);
+                TextPaint tt = Gfx.text(Gfx.SEMI, 28, 0xeeffffff); tt.setTextAlign(Paint.Align.RIGHT);
+                tt.setShadowLayer(10, 0, 2, 0x66000000);
+                c.drawText(Gfx.fit("Paused · " + title, tt, 520), DW - 48, 600, tt);
+            }
         } else {
             c.drawRect(436, 420, DW, DH, bottomShade);
             TextPaint tt = Gfx.text(Gfx.BOLD, 38, Color.WHITE); tt.setTextAlign(Paint.Align.RIGHT);
@@ -912,6 +1128,8 @@ public class PodView extends View {
         }
         drawDock(c, dark, inDock);
     }
+
+    static TextPaint alignRight(TextPaint t) { t.setTextAlign(Paint.Align.RIGHT); return t; }
 
     final Paint bottomShade = new Paint() {{ setShader(new LinearGradient(0, 420, 0, DH, 0x00000000, 0x99000000, Shader.TileMode.CLAMP)); }};
 
@@ -984,26 +1202,34 @@ public class PodView extends View {
             return true;
         }
         // lock screen: date, big time, small now-playing widget
-        TextPaint d = Gfx.text(Gfx.SEMI, 28, 0xddffffff); d.setTextAlign(Paint.Align.CENTER);
-        c.drawText(dateStr, DW / 2, 110, d);
-        drawStatus(c, Color.WHITE, false, 52);
+        boolean glass = !playing();
+        TextPaint d = Gfx.text(Gfx.SEMI, glass ? 34 : 28, 0xddffffff); d.setTextAlign(Paint.Align.CENTER);
+        if (glass) Gfx.glassText(c, dateStr, DW / 2, 112, d, bgBlur(), screen, false); else c.drawText(dateStr, DW / 2, 110, d);
+        if (glass && battery >= 0) {
+            TextPaint s = Gfx.text(Gfx.SEMI, 22, Color.WHITE);
+            float bx = DW - 44 - 45;
+            Gfx.glassText(c, battery + "%", bx - 10, 52, alignRight(s), bgBlur(), screen, false);
+            Gfx.glassBattery(c, bx, 44, battery, bgBlur(), screen, false);
+        } else drawStatus(c, Color.WHITE, false, 52);
         if (charging) {
             TextPaint ch = Gfx.text(Gfx.SEMI, 24, notCharging ? 0xffff9f0a : 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
             c.drawText((notCharging ? "Plugged In · Not Charging · " : "Charging · ") + battery + "%", DW / 2, 360, ch);
         }
-        TextPaint tp = Gfx.text(Gfx.BOLD, 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
-        c.drawText(timeStr, DW / 2, 285, tp);
+        TextPaint tp = Gfx.text(Gfx.BOLD, glass ? 190 : 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
+        if (glass) Gfx.glassText(c, timeStr, DW / 2, 295, tp, bgBlur(), screen, false); else c.drawText(timeStr, DW / 2, 285, tp);
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
         RectF w = new RectF(DW / 2 - 300, 470, DW / 2 + 300, 610);
         Gfx.glass(c, w, 40, bgBlur(), screen, true, 1f);
         RectF ar = new RectF(w.left + 18, w.top + 18, w.left + 122, w.bottom - 18);
-        if (art != null) Gfx.round(c, art, ar, 20, 255); else { Gfx.pill(c, ar, 20, 0x33ffffff); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 46, 0xccffffff); }
+        if (art != null) Gfx.round(c, art, ar, 20, 255);
+        else { Gfx.pill(c, ar, 20, 0x26ffffff); Gfx.glassGlyph(c, "music", ar.centerX(), ar.centerY(), 50, bgBlur(), screen, false); }
         TextPaint tt = Gfx.text(Gfx.SEMI, 26, Color.WHITE), aa = Gfx.text(Gfx.MED, 21, 0xb3ffffff);
         c.drawText(Gfx.fit(title == null ? "Not Playing" : title, tt, 330), ar.right + 20, w.top + 56, tt);
         c.drawText(Gfx.fit(title == null ? "START to play" : artist(), aa, 330), ar.right + 20, w.top + 88, aa);
         Gfx.pill(c, new RectF(ar.right + 20, w.bottom - 34, w.right - 80, w.bottom - 29), 3, 0x40ffffff);
         Gfx.pill(c, new RectF(ar.right + 20, w.bottom - 34, ar.right + 20 + (w.right - 100 - ar.right) * progress(), w.bottom - 29), 3, Color.WHITE);
-        if (playing()) Gfx.pause(c, w.right - 46, w.centerY(), 34, Color.WHITE); else Gfx.play(c, w.right - 44, w.centerY(), 34, Color.WHITE);
+        if (playing()) Gfx.pause(c, w.right - 46, w.centerY(), 34, Color.WHITE);
+        else Gfx.glassGlyph(c, "#play", w.right - 44, w.centerY(), 38, bgBlur(), screen, false);
         TextPaint u2 = Gfx.text(Gfx.MED, 21, 0x99ffffff); u2.setTextAlign(Paint.Align.CENTER);
         c.drawText("Press A to unlock", DW / 2, 720, u2);
         return false;
@@ -1038,14 +1264,14 @@ public class PodView extends View {
         float k = card.width() / 600f, L = card.left, T = card.top;
 
         // top-left chip: tiny art, title, artist
-        TextPaint tt = Gfx.text(Gfx.BOLD, 22, Color.WHITE), aa = Gfx.text(Gfx.MED, 18, 0xd9ffffff);
-        float tw = Math.min(250 * k, Math.max(tt.measureText(title), aa.measureText(artist())));
-        RectF chip = new RectF(L + 20 * k, T + 20 * k, L + 20 * k + 88 + tw, T + 20 * k + 68);
-        Gfx.glass(c, chip, 34, bgBlur(), screen, true, 1f);
-        RectF mini = new RectF(chip.left + 8, chip.top + 8, chip.left + 60, chip.top + 60);
-        if (art != null) Gfx.round(c, art, mini, 26, 255);
-        c.drawText(Gfx.fit(title, tt, tw), chip.left + 72, chip.top + 30, tt);
-        c.drawText(Gfx.fit(artist(), aa, tw), chip.left + 72, chip.top + 54, aa);
+        TextPaint tt = Gfx.text(Gfx.BOLD, 27, Color.WHITE), aa = Gfx.text(Gfx.MED, 22, 0xd9ffffff);
+        float tw = Math.min(230 * k, Math.max(tt.measureText(title), aa.measureText(artist())));
+        RectF chip = new RectF(L + 20 * k, T + 20 * k, L + 20 * k + 104 + tw, T + 20 * k + 80);
+        Gfx.glass(c, chip, 40, bgBlur(), screen, true, 1f);
+        RectF mini = new RectF(chip.left + 9, chip.top + 9, chip.left + 71, chip.top + 71);
+        if (art != null) Gfx.round(c, art, mini, 31, 255);
+        c.drawText(Gfx.fit(title, tt, tw), chip.left + 84, chip.top + 36, tt);
+        c.drawText(Gfx.fit(artist(), aa, tw), chip.left + 84, chip.top + 64, aa);
 
         // top-right round glass buttons: shuffle, repeat, love (live state from Symfonium)
         String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
@@ -1056,19 +1282,20 @@ public class PodView extends View {
         for (int i = 0; i < 3; i++) {
             float[] q = npPos(0, i);
             boolean foc = npRow == 0 && npCol == i;
-            if (foc) Gfx.glow(c, q[0], q[1], 62, 1f);
-            Gfx.glass(c, new RectF(q[0] - 31, q[1] - 31, q[0] + 31, q[1] + 31), 31, bgBlur(), screen, true, 1f);
-            int col = on[i] ? (i == 2 ? 0xffff375f : 0xffff375f) : (foc ? Color.WHITE : 0xd9ffffff);
-            Gfx.glyph(c, ids[i], q[0], q[1], 28, col);
-            if (i == 1 && rpOne) { TextPaint one = Gfx.text(Gfx.BOLD, 13, 0xffff375f); c.drawText("1", q[0] + 9, q[1] - 6, one); }
+            if (foc) Gfx.glow(c, q[0], q[1], 74, 1f);
+            Gfx.glass(c, new RectF(q[0] - 38, q[1] - 38, q[0] + 38, q[1] + 38), 38, bgBlur(), screen, true, 1f);
+            int col = on[i] ? 0xffff375f : (foc ? Color.WHITE : 0xd9ffffff);
+            Gfx.glyph(c, ids[i], q[0], q[1], 35, col);
+            if (i == 1 && rpOne) { TextPaint one = Gfx.text(Gfx.BOLD, 16, 0xffff375f); c.drawText("1", q[0] + 11, q[1] - 7, one); }
         }
 
         // times + progress
-        float pl = L + 34 * k, pr = card.right - 34 * k, py = T + 480 * k;
-        TextPaint tm = Gfx.text(Gfx.SEMI, 19, 0xe6ffffff);
-        c.drawText(mmss(position()), pl, py - 16, tm);
+        float pl = L + 34 * k, pr = card.right - 34 * k, py = T + 470 * k;
+        TextPaint tm = Gfx.text(Gfx.SEMI, 24, 0xe6ffffff);
+        c.drawText(mmss(position()), pl, py - 20, tm);
         tm.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py - 16, tm);
+        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py - 20, tm);
+        drawBadge(c, DW / 2, py - 30, 1, 0.95f);
         boolean pf = npRow == 1;
         Gfx.pill(c, new RectF(pl, py - (pf ? 5 : 3), pr, py + (pf ? 5 : 3)), 5, 0x55ffffff);
         Gfx.pill(c, new RectF(pl, py - (pf ? 5 : 3), pl + (pr - pl) * progress(), py + (pf ? 5 : 3)), 5, Color.WHITE);
@@ -1076,13 +1303,13 @@ public class PodView extends View {
 
         // transport
         float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
-        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 84 : 66, 1f); }
-        Gfx.skip(c, p0[0], p0[1], 50, f(2, 0), false);
-        if (playing()) Gfx.pause(c, p1[0], p1[1], 60, f(2, 1)); else Gfx.play(c, p1[0] + 4, p1[1], 60, f(2, 1));
-        Gfx.skip(c, p2[0], p2[1], 50, f(2, 2), true);
+        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 100 : 80, 1f); }
+        Gfx.skip(c, p0[0], p0[1], 64, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 78, f(2, 1)); else Gfx.play(c, p1[0] + 5, p1[1], 78, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 64, f(2, 2), true);
 
         // source line under the card
-        TextPaint src = Gfx.text(Gfx.MED, 19, 0x88ffffff); src.setTextAlign(Paint.Align.CENTER);
+        TextPaint src = Gfx.text(Gfx.MED, 21, 0x88ffffff); src.setTextAlign(Paint.Align.CENTER);
         String app = playerName();
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
         String alb = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
@@ -1216,39 +1443,40 @@ public class PodView extends View {
     void drawNowLyrics(Canvas c, String title) {
         c.drawColor(0x40000000);
         // left: art, title, artist, progress, controls
-        float s = 320;
-        RectF ar = new RectF(LX - s / 2, 96, LX + s / 2, 96 + s);
+        float s = 296;
+        RectF ar = new RectF(LX - s / 2, 84, LX + s / 2, 84 + s);
         Gfx.shadow(c, ar, 16, 3f);
         if (art != null) Gfx.round(c, art, ar, 16, 255);
         else { Gfx.pill(c, ar, 16, 0xff2c2c30); Gfx.glyph(c, "music", LX, ar.centerY(), 100, 0x66ffffff); }
-        TextPaint tt = Gfx.text(Gfx.BOLD, 26, Color.WHITE); tt.setTextAlign(Paint.Align.CENTER);
-        TextPaint aa = Gfx.text(Gfx.MED, 19, 0xb3ffffff); aa.setTextAlign(Paint.Align.CENTER);
-        c.drawText(Gfx.fit(title, tt, 380), LX, 470, tt);
-        c.drawText(Gfx.fit(artist(), aa, 380), LX, 500, aa);
-        float pl = LX - 170, pr = LX + 170, py = npPos(1, 0)[1];
+        TextPaint tt = Gfx.text(Gfx.BOLD, 30, Color.WHITE); tt.setTextAlign(Paint.Align.CENTER);
+        TextPaint aa = Gfx.text(Gfx.MED, 23, 0xb3ffffff); aa.setTextAlign(Paint.Align.CENTER);
+        c.drawText(Gfx.fit(title, tt, 400), LX, 422, tt);
+        c.drawText(Gfx.fit(artist(), aa, 400), LX, 454, aa);
+        drawBadge(c, LX, 496, 1, 0.95f);
+        float pl = LX - 180, pr = LX + 180, py = npPos(1, 0)[1];
         boolean pf = npRow == 1;
         Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pr, py + (pf ? 4 : 2.5f)), 4, 0x40ffffff);
         Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pl + (pr - pl) * progress(), py + (pf ? 4 : 2.5f)), 4, 0xe6ffffff);
         dotPaint.setColor(Color.WHITE); c.drawCircle(pl + (pr - pl) * progress(), py, pf ? 9 : 6, dotPaint);
         if (pf) Gfx.glow(c, pl + (pr - pl) * progress(), py, 36, 1f);
-        TextPaint tm = Gfx.text(Gfx.MED, 15, 0x99ffffff);
-        c.drawText(mmss(position()), pl, py + 26, tm);
+        TextPaint tm = Gfx.text(Gfx.MED, 19, 0x99ffffff);
+        c.drawText(mmss(position()), pl, py + 28, tm);
         tm.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 26, tm);
-        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 58 : 46, 1f); }
+        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 28, tm);
+        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 74 : 58, 1f); }
         float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
-        Gfx.skip(c, p0[0], p0[1], 34, f(2, 0), false);
-        if (playing()) Gfx.pause(c, p1[0], p1[1], 40, f(2, 1)); else Gfx.play(c, p1[0] + 3, p1[1], 40, f(2, 1));
-        Gfx.skip(c, p2[0], p2[1], 34, f(2, 2), true);
+        Gfx.skip(c, p0[0], p0[1], 46, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 56, f(2, 1)); else Gfx.play(c, p1[0] + 4, p1[1], 56, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 46, f(2, 2), true);
         String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
         boolean[] on = {sh != null && sh.contains("_on"), rp != null && rp.contains("_on"), fv != null && !fv.contains("border")};
         String[] ids = {"shuffle", "repeat", "heart"};
         for (int i = 0; i < 3; i++) {
             float[] q = npPos(0, i);
-            if (npRow == 0 && npCol == i) Gfx.glow(c, q[0], q[1], 40, 1f);
-            Gfx.glyph(c, ids[i], q[0], q[1], 24, on[i] ? 0xffff375f : f(0, i));
+            if (npRow == 0 && npCol == i) Gfx.glow(c, q[0], q[1], 50, 1f);
+            Gfx.glyph(c, ids[i], q[0], q[1], 32, on[i] ? 0xffff375f : f(0, i));
         }
-        if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 8, q[1] - 5, Gfx.text(Gfx.BOLD, 12, 0xffff375f)); }
+        if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 10, q[1] - 6, Gfx.text(Gfx.BOLD, 15, 0xffff375f)); }
 
         // right: lyrics
         ensureLyrics(title, artist(), duration());
@@ -1262,7 +1490,7 @@ public class PodView extends View {
             c.drawText(lyrState.isEmpty() ? "No lyrics for this song" : lyrState, x0, 392, m);
             return;
         }
-        TextPaint on = Gfx.text(Gfx.BOLD, 33, Color.WHITE);
+        TextPaint on = Gfx.text(Gfx.BOLD, 38, Color.WHITE);
         if (lyrWrap == null || !lyrKey.equals(lyrWrapKey)) {
             lyrWrap = new ArrayList<>();
             for (Lyr l : L) lyrWrap.add(wrap(l.s, on, x1 - x0));
@@ -1272,7 +1500,7 @@ public class PodView extends View {
         int cur = 0;
         if (lyrSynced) { for (int i = 0; i < L.size(); i++) { if (L.get(i).t <= pos + 250) cur = i; else break; } }
         else cur = Math.round(progress() * (L.size() - 1));
-        float lh = 42, gap = 24, acc = 0;
+        float lh = 48, gap = 26, acc = 0;
         float[] ys = new float[L.size()];
         for (int i = 0; i < L.size(); i++) { ys[i] = acc; acc += lyrWrap.get(i).length * lh + gap; }
         float target = ys[cur];
@@ -1297,7 +1525,7 @@ public class PodView extends View {
             for (int r = 0; r < rows.length; r++) c.drawText(rows[r], x0, y + lh * (r + 1) - 8, p);
         }
         c.restore();
-        if (!lyrSynced) { TextPaint n = Gfx.text(Gfx.MED, 15, 0x66ffffff); c.drawText("Lyrics not time-synced", x0, DH - 24, n); }
+        if (!lyrSynced) { TextPaint n = Gfx.text(Gfx.MED, 18, 0x66ffffff); c.drawText("Lyrics not time-synced", x0, DH - 24, n); }
     }
 
     // FULL-SCREEN NOW PLAYING (album card style stretched edge to edge for the Brick) ----
@@ -1312,14 +1540,14 @@ public class PodView extends View {
         drawStatus(c, Color.WHITE, true, 44);
 
         // chip: tiny art + title + artist
-        TextPaint tt = Gfx.text(Gfx.BOLD, 24, Color.WHITE), aa = Gfx.text(Gfx.MED, 19, 0xd9ffffff);
-        float tw = Math.min(420, Math.max(tt.measureText(title), aa.measureText(artist())));
-        RectF chip = new RectF(36, 78, 36 + 94 + tw, 78 + 70);
-        Gfx.glass(c, chip, 35, bgBlur(), screen, true, 1f);
-        RectF mini = new RectF(chip.left + 9, chip.top + 9, chip.left + 61, chip.top + 61);
-        if (art != null) Gfx.round(c, art, mini, 26, 255);
-        c.drawText(Gfx.fit(title, tt, tw), chip.left + 76, chip.top + 32, tt);
-        c.drawText(Gfx.fit(artist(), aa, tw), chip.left + 76, chip.top + 56, aa);
+        TextPaint tt = Gfx.text(Gfx.BOLD, 30, Color.WHITE), aa = Gfx.text(Gfx.MED, 23, 0xd9ffffff);
+        float tw = Math.min(400, Math.max(tt.measureText(title), aa.measureText(artist())));
+        RectF chip = new RectF(36, 78, 36 + 112 + tw, 78 + 84);
+        Gfx.glass(c, chip, 42, bgBlur(), screen, true, 1f);
+        RectF mini = new RectF(chip.left + 10, chip.top + 10, chip.left + 74, chip.top + 74);
+        if (art != null) Gfx.round(c, art, mini, 32, 255);
+        c.drawText(Gfx.fit(title, tt, tw), chip.left + 90, chip.top + 38, tt);
+        c.drawText(Gfx.fit(artist(), aa, tw), chip.left + 90, chip.top + 68, aa);
 
         // shuffle / repeat / love
         String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
@@ -1329,32 +1557,33 @@ public class PodView extends View {
         for (int i = 0; i < 3; i++) {
             float[] q = npPos(0, i);
             boolean foc = npRow == 0 && npCol == i;
-            if (foc) Gfx.glow(c, q[0], q[1], 64, 1f);
-            RectF bq = new RectF(q[0] - 32, q[1] - 32, q[0] + 32, q[1] + 32);
-            if (foc) Gfx.pill(c, bq, 32, 0xf2ffffff); else Gfx.glass(c, bq, 32, bgBlur(), screen, true, 1f);
-            Gfx.glyph(c, ids[i], q[0], q[1], 29, on[i] ? 0xffff375f : (foc ? 0xff1c1c1e : 0xd9ffffff));
-            if (i == 1 && rpOne) c.drawText("1", q[0] + 9, q[1] - 6, Gfx.text(Gfx.BOLD, 13, 0xffff375f));
+            if (foc) Gfx.glow(c, q[0], q[1], 78, 1f);
+            RectF bq = new RectF(q[0] - 40, q[1] - 40, q[0] + 40, q[1] + 40);
+            if (foc) Gfx.pill(c, bq, 40, 0xf2ffffff); else Gfx.glass(c, bq, 40, bgBlur(), screen, true, 1f);
+            Gfx.glyph(c, ids[i], q[0], q[1], 36, on[i] ? 0xffff375f : (foc ? 0xff1c1c1e : 0xd9ffffff));
+            if (i == 1 && rpOne) c.drawText("1", q[0] + 11, q[1] - 7, Gfx.text(Gfx.BOLD, 16, 0xffff375f));
         }
 
         // album line, progress, times
         float pl = 48, pr = DW - 48, py = npPos(1, 0)[1];
-        TextPaint al = Gfx.text(Gfx.MED, 20, 0x99ffffff);
+        TextPaint al = Gfx.text(Gfx.MED, 23, 0x99ffffff);
+        drawBadge(c, pl, py - 72, 0, 1f);
         String alb = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
-        c.drawText(Gfx.fit((alb == null ? "" : alb + "   ·   ") + playerName() + tail, al, 600), pl, py - 22, al);
-        TextPaint tm = Gfx.text(Gfx.SEMI, 20, 0xe6ffffff); tm.setTextAlign(Paint.Align.RIGHT);
-        c.drawText(mmss(position()) + "  /  -" + mmss(Math.max(0, duration() - position())), pr, py - 22, tm);
+        c.drawText(Gfx.fit((alb == null ? "" : alb + "   ·   ") + playerName() + tail, al, 600), pl, py - 24, al);
+        TextPaint tm = Gfx.text(Gfx.SEMI, 24, 0xe6ffffff); tm.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(mmss(position()) + "  /  -" + mmss(Math.max(0, duration() - position())), pr, py - 24, tm);
         boolean pf = npRow == 1;
         Gfx.pill(c, new RectF(pl, py - (pf ? 5 : 3), pr, py + (pf ? 5 : 3)), 5, 0x55ffffff);
         Gfx.pill(c, new RectF(pl, py - (pf ? 5 : 3), pl + (pr - pl) * progress(), py + (pf ? 5 : 3)), 5, Color.WHITE);
         if (pf) Gfx.glow(c, pl + (pr - pl) * progress(), py, 40, 1f);
 
         // transport
-        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 80 : 62, 1f); }
+        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 96 : 76, 1f); }
         float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
-        Gfx.skip(c, p0[0], p0[1], 48, f(2, 0), false);
-        if (playing()) Gfx.pause(c, p1[0], p1[1], 56, f(2, 1)); else Gfx.play(c, p1[0] + 4, p1[1], 56, f(2, 1));
-        Gfx.skip(c, p2[0], p2[1], 48, f(2, 2), true);
+        Gfx.skip(c, p0[0], p0[1], 60, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 72, f(2, 1)); else Gfx.play(c, p1[0] + 5, p1[1], 72, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 60, f(2, 2), true);
     }
 
     // CLASSIC NOW PLAYING (Apple Music style: art left, controls right) ----
@@ -1367,33 +1596,36 @@ public class PodView extends View {
         if (art != null) Gfx.round(c, art, ar, 26, 255);
         else { Gfx.pill(c, ar, 26, 0xff2c2c30); Gfx.glyph(c, "music", cx, cy, 120, 0x66ffffff); }
         float x = 540, w = DW - x - 50;
-        TextPaint tt = Gfx.text(Gfx.BOLD, 40, Color.WHITE);
-        TextPaint aa = Gfx.text(Gfx.SEMI, 28, 0xccffffff);
-        TextPaint al = Gfx.text(Gfx.MED, 23, 0x88ffffff);
-        c.drawText(Gfx.fit(title, tt, w), x, 200, tt);
-        c.drawText(Gfx.fit(artist(), aa, w), x, 244, aa);
-        c.drawText(Gfx.fit(metaStr(MediaMetadata.METADATA_KEY_ALBUM), al, w), x, 282, al);
+        TextPaint tt = Gfx.text(Gfx.BOLD, 42, Color.WHITE);
+        TextPaint aa = Gfx.text(Gfx.SEMI, 30, 0xccffffff);
+        TextPaint al = Gfx.text(Gfx.MED, 25, 0x88ffffff);
+        c.drawText(Gfx.fit(title, tt, w), x, 180, tt);
+        c.drawText(Gfx.fit(artist(), aa, w), x, 226, aa);
+        c.drawText(Gfx.fit(metaStr(MediaMetadata.METADATA_KEY_ALBUM), al, w), x, 266, al);
+        drawBadge(c, x, 314, 0, 1f);
         float[] fq = npPos(npRow, npCol);
-        if (npRow == 1) Gfx.glow(c, 64 + (DW - 128) * progress(), 610, 46, 1f);
-        else Gfx.glow(c, fq[0], fq[1], npRow == 2 ? 78 : 58, 1f);
-        Gfx.skip(c, 610, 390, 58, f(2, 0), false);
-        if (playing()) Gfx.pause(c, 740, 390, 72, f(2, 1)); else Gfx.play(c, 744, 390, 72, f(2, 1));
-        Gfx.skip(c, 870, 390, 58, f(2, 2), true);
+        if (npRow == 1) Gfx.glow(c, 64 + (DW - 128) * progress(), fq[1], 50, 1f);
+        else Gfx.glow(c, fq[0], fq[1], npRow == 2 ? 90 : 66, 1f);
+        float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
+        Gfx.skip(c, p0[0], p0[1], 68, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 86, f(2, 1)); else Gfx.play(c, p1[0] + 5, p1[1], 86, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 68, f(2, 2), true);
         String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
         boolean shOn = sh != null && sh.contains("_on"), rpOn = rp != null && rp.contains("_on"), rpOne = rp != null && rp.contains("one");
         boolean fvOn = fv != null && !fv.contains("border");
-        Gfx.glyph(c, "shuffle", 610, 500, 34, shOn ? 0xffff375f : f(0, 0));
-        Gfx.glyph(c, "repeat", 740, 500, 34, rpOn ? 0xffff375f : f(0, 1));
-        if (rpOne) { TextPaint one = Gfx.text(Gfx.BOLD, 14, 0xffff375f); c.drawText("1", 750, 487, one); }
-        Gfx.glyph(c, "heart", 870, 500, 34, fvOn ? 0xffff375f : f(0, 2));
-        float py = 610, pl = 64, pr = DW - 64;
+        float[] r0 = npPos(0, 0), r1 = npPos(0, 1), r2 = npPos(0, 2);
+        Gfx.glyph(c, "shuffle", r0[0], r0[1], 42, shOn ? 0xffff375f : f(0, 0));
+        Gfx.glyph(c, "repeat", r1[0], r1[1], 42, rpOn ? 0xffff375f : f(0, 1));
+        if (rpOne) { TextPaint one = Gfx.text(Gfx.BOLD, 17, 0xffff375f); c.drawText("1", r1[0] + 12, r1[1] - 16, one); }
+        Gfx.glyph(c, "heart", r2[0], r2[1], 42, fvOn ? 0xffff375f : f(0, 2));
+        float py = npPos(1, 0)[1], pl = 64, pr = DW - 64;
         Gfx.pill(c, new RectF(pl, py - 5, pr, py + 5), 5, 0x40ffffff);
         Gfx.pill(c, new RectF(pl, py - 5, pl + (pr - pl) * progress(), py + 5), 5, 0xeeffffff);
-        TextPaint tm = Gfx.text(Gfx.SEMI, 20, 0x99ffffff);
-        c.drawText(mmss(position()), pl, py + 38, tm);
+        TextPaint tm = Gfx.text(Gfx.SEMI, 24, 0x99ffffff);
+        c.drawText(mmss(position()), pl, py + 42, tm);
         tm.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 38, tm);
-        TextPaint src = Gfx.text(Gfx.MED, 20, 0x77ffffff); src.setTextAlign(Paint.Align.CENTER);
+        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 42, tm);
+        TextPaint src = Gfx.text(Gfx.MED, 22, 0x77ffffff); src.setTextAlign(Paint.Align.CENTER);
         String app = playerName();
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
         c.drawText(app + tail, DW / 2, 720, src);
@@ -1650,16 +1882,18 @@ public class PodView extends View {
 
     // SARAN POD SETTINGS ----------------------------------------------------
 
-    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Android Settings"};
+    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Wallpaper", "Icon pack", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Android Settings"};
 
     String settingValue(int i) {
         switch (i) {
             case 0: return new String[]{"Album widget", "Classic", "Full screen", "Lyrics"}[npStyle];
             case 1: return theme == 0 ? "Auto" : theme == 1 ? "Light" : "Dark";
-            case 2: return hintMode == 0 ? "Fade away" : hintMode == 1 ? "Always" : "Off";
-            case 3: return helloOn ? "On" : "Off";
-            case 4: return lockOn ? "On" : "Off";
-            case 5: return COLS + "";
+            case 2: return wallName();
+            case 3: return packName();
+            case 4: return hintMode == 0 ? "Fade away" : hintMode == 1 ? "Always" : "Off";
+            case 5: return helloOn ? "On" : "Off";
+            case 6: return lockOn ? "On" : "Off";
+            case 7: return COLS + "";
             default: return "";
         }
     }
@@ -1669,11 +1903,13 @@ public class PodView extends View {
         switch (i) {
             case 0: npStyle = (npStyle + (d > 0 ? 1 : 3)) % 4; e.putInt("npStyle", npStyle); npRow = 2; npCol = 1; break;
             case 1: theme = (theme + (d > 0 ? 1 : 2)) % 3; e.putInt("theme", theme); break;
-            case 2: hintMode = (hintMode + (d > 0 ? 1 : 2)) % 3; e.putInt("hints", hintMode); hintAt = SystemClock.uptimeMillis(); break;
-            case 3: helloOn = !helloOn; e.putBoolean("hello", helloOn); break;
-            case 4: lockOn = !lockOn; e.putBoolean("lock", lockOn); break;
-            case 5: COLS = COLS == 5 ? 4 : 5; PER = COLS * ROWS; appSel = 0; appAnim = 0; e.putInt("cols", COLS); break;
-            case 6: openSettings(); break;
+            case 2: stepWallpaper(d > 0 ? 1 : -1); break;
+            case 3: stepIconPack(d > 0 ? 1 : -1); break;
+            case 4: hintMode = (hintMode + (d > 0 ? 1 : 2)) % 3; e.putInt("hints", hintMode); hintAt = SystemClock.uptimeMillis(); break;
+            case 5: helloOn = !helloOn; e.putBoolean("hello", helloOn); break;
+            case 6: lockOn = !lockOn; e.putBoolean("lock", lockOn); break;
+            case 7: COLS = COLS == 5 ? 4 : 5; PER = COLS * ROWS; appSel = 0; appAnim = 0; e.putInt("cols", COLS); break;
+            case 8: openSettings(); break;
         }
         e.apply();
     }
@@ -1686,10 +1922,10 @@ public class PodView extends View {
         c.drawText("Settings", 64, 124, h);
         TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
         c.drawText("SaranPod", 64, 156, sub);
-        float top = 186, row = 72;
+        float top = 180, row = 62;
         RectF card = new RectF(48, top - 10, DW - 48, top + SETTINGS.length * row + 10);
         Gfx.glass(c, card, 36, bgBlur(), screen, dark, 1f);
-        TextPaint lab = Gfx.text(Gfx.SEMI, 26, fg), val = Gfx.text(Gfx.MED, 24, dim);
+        TextPaint lab = Gfx.text(Gfx.SEMI, 25, fg), val = Gfx.text(Gfx.MED, 23, dim);
         for (int i = 0; i < SETTINGS.length; i++) {
             float y = top + i * row;
             if (i == setSel) Gfx.pill(c, new RectF(60, y + 2, DW - 60, y + row - 2), (row - 4) / 2f, dark ? 0x2effffff : 0xd9ffffff);

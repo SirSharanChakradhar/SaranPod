@@ -422,4 +422,128 @@ final class Gfx {
             Paint b = icon(Color.WHITE, 0); b.setStyle(Paint.Style.FILL); c.drawPath(z, b);
         }
     }
+
+    // ---------------------------------------------------------------- Liquid Glass shapes (clock, date, icons)
+
+    /** Draws a shape in one colour, offset by dx,dy (screen coordinates). */
+    interface Shape { void draw(Canvas c, float dx, float dy, int color); }
+
+    private static final java.util.LinkedHashMap<String, Bitmap> GLASS = new java.util.LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) { return size() > 24; }
+    };
+
+    /**
+     * Liquid Glass version of any shape: the blurred backdrop seen through it, frosted, with a top sheen,
+     * a bright top-left edge, a faint lower edge and a soft shadow. Built once (software canvas) and cached.
+     */
+    static void glassShape(Canvas c, String key, RectF b, Bitmap blurred, RectF screen, boolean light, Shape s) {
+        String k = key + "|" + System.identityHashCode(blurred) + "|" + light;
+        Bitmap out = GLASS.get(k);
+        if (out == null) {
+            out = buildGlass(b, blurred, screen, light, s);
+            if (out == null) return;
+            GLASS.put(k, out);
+        }
+        c.drawBitmap(out, b.left - GPAD, b.top - GPAD, gp);
+    }
+
+    static final int GPAD = 16;
+
+    private static Bitmap buildGlass(RectF b, Bitmap blurred, RectF screen, boolean light, Shape s) {
+        int w = (int) Math.ceil(b.width()) + 2 * GPAD, h = (int) Math.ceil(b.height()) + 2 * GPAD;
+        if (w <= 0 || h <= 0) return null;
+        float ox = b.left - GPAD, oy = b.top - GPAD;
+        RectF all = new RectF(ox, oy, ox + w, oy + h);
+        // 1. the glass body
+        Bitmap body = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas bc = new Canvas(body); bc.translate(-ox, -oy);
+        s.draw(bc, 0, 0, Color.WHITE);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (blurred != null) {
+            BitmapShader bs = new BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix lm = new Matrix(); lm.setScale(screen.width() / blurred.getWidth(), screen.height() / blurred.getHeight());
+            bs.setLocalMatrix(lm);
+            p.setShader(bs);
+            ColorMatrix cm = new ColorMatrix(new float[]{1.15f, 0, 0, 0, 28, 0, 1.15f, 0, 0, 28, 0, 0, 1.15f, 0, 28, 0, 0, 0, 1, 0});
+            ColorMatrix sat = new ColorMatrix(); sat.setSaturation(1.5f); cm.preConcat(sat);
+            p.setColorFilter(new ColorMatrixColorFilter(cm));
+            p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+            bc.drawRect(all, p);
+        }
+        p.setShader(null); p.setColorFilter(null);
+        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+        p.setColor(light ? 0x3dffffff : 0x70ffffff);                 // frost
+        bc.drawRect(all, p);
+        p.setColor(Color.WHITE);
+        p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{0x8cffffff, 0x00ffffff, 0x00ffffff, 0x26ffffff},
+                new float[]{0f, 0.48f, 0.8f, 1f}, Shader.TileMode.CLAMP));                       // sheen + lower glow
+        bc.drawRect(all, p);
+        p.setShader(null);
+        float e = Math.max(1.5f, b.height() * 0.018f);
+        bc.drawBitmap(edge(b, ox, oy, w, h, s, e, e), ox, oy, alphaPaint(235));     // bright top-left rim
+        bc.drawBitmap(edge(b, ox, oy, w, h, s, -e * 0.8f, -e * 0.8f), ox, oy, alphaPaint(110));   // faint lower-right rim
+        // 2. shadow under it, then the body
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas oc = new Canvas(out);
+        Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sh.setMaskFilter(new BlurMaskFilter(Math.max(4f, b.height() * 0.06f), BlurMaskFilter.Blur.NORMAL));
+        int[] off = new int[2];
+        Bitmap a = body.extractAlpha(sh, off);
+        sh.setMaskFilter(null); sh.setColor(light ? 0x59000000 : 0x40000000);
+        oc.drawBitmap(a, off[0], off[1] + Math.max(2f, b.height() * 0.03f), sh);
+        a.recycle();
+        oc.drawBitmap(body, 0, 0, null);
+        body.recycle();
+        return out;
+    }
+
+    private static Paint alphaPaint(int a) {
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)); p.setAlpha(a);
+        return p;
+    }
+
+    /** The shape minus itself shifted by (sx, sy): a thin crescent on one side, used as the glass rim. */
+    private static Bitmap edge(RectF b, float ox, float oy, int w, int h, Shape s, float sx, float sy) {
+        Bitmap e = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(e); c.translate(-ox, -oy);
+        s.draw(c, 0, 0, Color.WHITE);
+        Bitmap cut = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cc = new Canvas(cut); cc.translate(-ox, -oy);
+        s.draw(cc, sx, sy, Color.WHITE);
+        Paint p = new Paint(); p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        c.translate(ox, oy); c.drawBitmap(cut, 0, 0, p);
+        cut.recycle();
+        return e;
+    }
+
+    /** Glass text. Font, size and alignment come from tmpl. */
+    static void glassText(Canvas c, String str, float x, float y, TextPaint tmpl, Bitmap blurred, RectF screen, boolean light) {
+        if (str == null || str.isEmpty()) return;
+        final TextPaint tp = new TextPaint(tmpl); tp.clearShadowLayer();
+        float tw = tp.measureText(str);
+        Paint.FontMetrics fm = tp.getFontMetrics();
+        float l = tp.getTextAlign() == Paint.Align.CENTER ? x - tw / 2 : tp.getTextAlign() == Paint.Align.RIGHT ? x - tw : x;
+        RectF b = new RectF(l - 4, y + fm.ascent * 0.8f, l + tw + 4, y + fm.descent);
+        String k = "t|" + str + "|" + x + "|" + y + "|" + tp.getTextSize() + "|" + System.identityHashCode(tp.getTypeface()) + "|" + tp.getTextAlign();
+        glassShape(c, k, b, blurred, screen, light, (cv, dx, dy, col) -> { tp.setColor(col); cv.drawText(str, x + dx, y + dy, tp); });
+    }
+
+    /** Glass version of one of the drawn icons (see glyphRaw / playRaw). */
+    static void glassGlyph(Canvas c, String id, float cx, float cy, float s, Bitmap blurred, RectF screen, boolean light) {
+        RectF b = new RectF(cx - s * 0.7f, cy - s * 0.7f, cx + s * 0.7f, cy + s * 0.7f);
+        glassShape(c, "g|" + id + "|" + cx + "|" + cy + "|" + s, b, blurred, screen, light, (cv, dx, dy, col) -> {
+            switch (id) {
+                case "#play": playRaw(cv, cx + dx, cy + dy, s, col); break;
+                case "#pause": pauseRaw(cv, cx + dx, cy + dy, s, col); break;
+                default: glyphRaw(cv, id, cx + dx, cy + dy, s, col);
+            }
+        });
+    }
+
+    /** Glass battery (level only; charging is said in words on the lock screen). */
+    static void glassBattery(Canvas c, float x, float cy, int level, Bitmap blurred, RectF screen, boolean light) {
+        RectF b = new RectF(x - 2, cy - 12, x + 48, cy + 12);
+        glassShape(c, "b|" + x + "|" + cy + "|" + level, b, blurred, screen, light, (cv, dx, dy, col) -> battery(cv, x + dx, cy + dy, level, false, col));
+    }
 }

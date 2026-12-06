@@ -28,7 +28,11 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
 - **Hello / Lock**: "hello" in English, Telugu, Tamil, Hindi, French, Spanish on a cold start; lock screen
   (time, date, charging, mini player) after the screen has been off for 5 s. A unlocks.
-- **Home**: glass menu, clock, iOS 27 dock (press down past the last menu item).
+- **Home**: glass menu, clock, iOS 27 dock (press down past the last menu item). When nothing is
+  playing, the big clock and date (and the lock screen's clock, date, battery and icons) are drawn as
+  Liquid Glass: the wallpaper seen through frosted letters with a bright rim and soft shadow.
+- **Wallpapers**: four built-in gradients (Pastel, Midnight, Sunset, Aqua), plus any picture you copy to
+  `Pictures/SaranPod` on the SD card. Pick one in Settings → Wallpaper.
 - **Widgets** (press LEFT on Home, like the iPhone Today view): iOS widget grid of 204 px squares:
   large music, medium weather (Open-Meteo, no key; set your city in `WX_PLACE/WX_LAT/WX_LON` in PodView.java), small analog clock, battery ring,
   calendar, moon phase, sleep timer, storage.
@@ -36,9 +40,13 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
   "Classic" (art left, controls right), "Full screen" (album widget edge to edge) or "Lyrics"
   (Apple Music big-screen look: art and controls left, time-synced lyrics scrolling on the right).
   Lyrics come from [LRCLIB](https://lrclib.net) (free, no key); songs without lyrics there say so.
-- **Apps**: 5 or 4 per row (Settings), tinted glass tiles, Cuscon icons.
-- **Settings** (SaranPod's own): Now Playing style, appearance, button hints (fade/always/off),
-  hello, lock screen, apps per row, Android Settings.
+  Every style shows an Apple-Music-style quality badge ("Lossless 24-bit · 44.1 kHz", "Hi-Res Lossless",
+  "AAC 256 kbps"...). For Symfonium it reads Symfonium's own song database (root), so streamed songs work
+  too; for other players it finds the file in MediaStore and reads its format.
+- **Apps**: 5 or 4 per row (Settings), tinted glass tiles, icons from any installed icon pack.
+- **Settings** (SaranPod's own): Now Playing style, appearance, wallpaper, icon pack (any ADW/Nova-style
+  pack, or the apps' own icons), button hints (fade/always/off), hello, lock screen, apps per row,
+  Android Settings.
 
 Works with any player that publishes a media session (Symfonium, Gramophone, VLC...): it follows
 whichever one is playing and prefers Symfonium when nothing is.
@@ -87,6 +95,8 @@ One-time grants (done from adb on 2026-12-06):
     cmd notification allow_listener io.glasspod/io.glasspod.MediaListener   # see now playing
     appops set io.glasspod WRITE_SETTINGS allow                               # brightness
     pm grant io.glasspod android.permission.BLUETOOTH_CONNECT
+    pm grant io.glasspod android.permission.READ_MEDIA_IMAGES   # wallpapers from Pictures/SaranPod
+    pm grant io.glasspod android.permission.READ_MEDIA_AUDIO    # quality badge for non-Symfonium players
     service call netpolicy 1 i32 <uid> i32 0   # GammaOS starts new apps with network REJECT_ALL; needed for weather
     magisk --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES(<uid>,2,0,0,0)"  # su for Wi-Fi/BT/lock
 
@@ -108,7 +118,7 @@ The glass is "baked" (blurred once into a 64 px bitmap and stretched), not a liv
 Developed by **Sharan Chakradhar** together with **Claude** (Anthropic's AI, Claude Opus 5.5),
 which co-wrote the code, design and tooling.
 
-Icons come from whatever icon pack you have installed (it reads Cuscon's appfilter if present);
+Icons come from whichever icon pack you pick (Cuscon by default if it is installed);
 weather from [Open-Meteo](https://open-meteo.com). Not affiliated with Apple; "iPod", "iOS" and
 "SF Pro" are Apple trademarks used only to describe the style.
 
