@@ -8,11 +8,15 @@ and a Control Centre made of glass widget tiles.
 It does not play music itself: it shows and controls whatever is playing (Symfonium) through
 Android's media sessions.
 
-| Widgets | Apps |
+| Home | Lock screen |
 |---|---|
-| ![Widgets](screenshots/widgets.jpg) | ![Apps](screenshots/apps.jpg) |
-| **Now Playing (Classic)** | **Control Centre** |
-| ![Now Playing](screenshots/now-playing-classic.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
+| ![Home](screenshots/home.jpg) | ![Lock screen](screenshots/lock.jpg) |
+| **Now Playing (Full screen)** | **Widgets** |
+| ![Now Playing full screen](screenshots/now-playing-full.jpg) | ![Widgets](screenshots/widgets.jpg) |
+| **Apps** | **Control Centre** |
+| ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
+| **Now Playing (Classic)** | **Settings** |
+| ![Now Playing classic](screenshots/now-playing-classic.jpg) | ![Settings](screenshots/settings.jpg) |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
