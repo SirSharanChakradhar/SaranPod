@@ -1,0 +1,91 @@
+package io.glasspod;
+
+import android.app.Activity;
+import android.content.*;
+import android.graphics.Typeface;
+import android.os.BatteryManager;
+import android.os.Bundle;
+import android.view.*;
+
+public class MainActivity extends Activity {
+    private PodView pod;
+
+    private final BroadcastReceiver battery = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            int l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), s = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int st = i.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
+            // the Brick reports "discharging" even on USB power, so trust "plugged" too
+            boolean plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            if (pod != null && l >= 0) pod.setBattery(l * 100 / s, plugged
+                    || st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL);
+        }
+    };
+
+    private final BroadcastReceiver screenOn = new BroadcastReceiver() {
+        long offAt = 0;
+        @Override public void onReceive(Context c, Intent i) {
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { offAt = android.os.SystemClock.elapsedRealtime(); return; }
+            // only a real sleep locks: chargers and brief blinks also send SCREEN_ON
+            if (pod != null && offAt > 0 && android.os.SystemClock.elapsedRealtime() - offAt > 5000) pod.lock();
+            offAt = 0;
+        }
+    };
+
+    @Override protected void onDestroy() { try { unregisterReceiver(screenOn); } catch (Exception ignored) {} super.onDestroy(); }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (Gfx.REG == null) {
+            // SF Pro if you dropped it into app/assets/fonts (see README), otherwise the system font
+            Gfx.REG = font("regular.otf", "sans-serif", Typeface.NORMAL);
+            Gfx.MED = font("medium.otf", "sans-serif-medium", Typeface.NORMAL);
+            Gfx.SEMI = font("semibold.otf", "sans-serif-medium", Typeface.NORMAL);
+            Gfx.BOLD = font("bold.otf", "sans-serif", Typeface.BOLD);
+            Gfx.ROUND = font("rounded.otf", "sans-serif", Typeface.BOLD);
+            try { PodView.SCRIPT = Typeface.createFromFile("/system/fonts/DancingScript-Regular.ttf"); } catch (Throwable ignored) {}
+        }
+        pod = new PodView(this);
+        setContentView(pod);
+        IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_ON); sf.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screenOn, sf);
+        immersive();
+    }
+
+    private Typeface font(String file, String family, int style) {
+        try { return Typeface.createFromAsset(getAssets(), "fonts/" + file); }
+        catch (Exception e) { return Typeface.create(family, style); }
+    }
+
+    private void immersive() {
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
+
+    @Override protected void onResume() {
+        super.onResume();
+        registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        pod.resume();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        try { unregisterReceiver(battery); } catch (Exception ignored) {}
+        pod.pause();
+    }
+
+    /** HOME pressed while we are the launcher: go back to the main menu. */
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); pod.goHome(); }
+
+    @Override public void onBackPressed() { pod.back(); }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN && pod.key(e.getKeyCode(), e)) return true;
+        if (e.getAction() == KeyEvent.ACTION_UP && pod.consumes(e.getKeyCode())) return true;
+        return super.dispatchKeyEvent(e);
+    }
+}

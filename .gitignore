@@ -1,0 +1,6 @@
+out/
+*.keystore
+*.apk
+*.idsig
+app/assets/fonts/*.otf
+app/assets/fonts/*.ttf
