@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
 
-    <application android:label="Saran POD" android:allowBackup="false"
+    <application android:label="SaranPod" android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
         android:largeHeap="false" android:hardwareAccelerated="true">
 

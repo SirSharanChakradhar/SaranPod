@@ -68,11 +68,11 @@ public class PodView extends View {
     boolean wifiOn, btOn; String netLabel = "", ipLabel = "";
     int sleepMin = 0; long sleepAt = 0;
     int theme; // 0 auto, 1 light, 2 dark
-    int npStyle, hintMode; boolean helloOn, lockOn;   // Saran POD settings
+    int npStyle, hintMode; boolean helloOn, lockOn;   // SaranPod settings
     int setSel = 0;
 
     // Status
-    int battery = -1; boolean charging;
+    int battery = -1; boolean charging, notCharging;   // notCharging: plugged in but the charger is too weak
     long volumeHudUntil = 0;
 
     static class App { String label, pkg; ComponentName cn; Bitmap icon; int tint; }
@@ -837,7 +837,7 @@ public class PodView extends View {
 
         // panel header like the reference: name left, play state + battery right
         TextPaint h = Gfx.text(Gfx.SEMI, 22, dim);
-        c.drawText("Saran POD", 64, 78, h);
+        c.drawText("SaranPod", 64, 78, h);
         if (playing()) Gfx.play(c, 330, 70, 18, fg);
         if (battery >= 0) Gfx.battery(c, 352, 70, battery, charging, fg);
 
@@ -982,8 +982,8 @@ public class PodView extends View {
         c.drawText(dateStr, DW / 2, 110, d);
         drawStatus(c, Color.WHITE, false, 52);
         if (charging) {
-            TextPaint ch = Gfx.text(Gfx.SEMI, 24, 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Charging · " + battery + "%", DW / 2, 360, ch);
+            TextPaint ch = Gfx.text(Gfx.SEMI, 24, notCharging ? 0xffff9f0a : 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
+            c.drawText((notCharging ? "Plugged In · Not Charging · " : "Charging · ") + battery + "%", DW / 2, 360, ch);
         }
         TextPaint tp = Gfx.text(Gfx.BOLD, 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
         c.drawText(timeStr, DW / 2, 285, tp);
@@ -1471,7 +1471,7 @@ public class PodView extends View {
         TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
         c.drawText("Settings", 64, 124, h);
         TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
-        c.drawText("Saran POD", 64, 156, sub);
+        c.drawText("SaranPod", 64, 156, sub);
         float top = 186, row = 72;
         RectF card = new RectF(48, top - 10, DW - 48, top + SETTINGS.length * row + 10);
         Gfx.glass(c, card, 36, bgBlur(), screen, dark, 1f);

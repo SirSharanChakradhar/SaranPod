@@ -16,8 +16,8 @@ public class MainActivity extends Activity {
             int st = i.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
             // the Brick reports "discharging" even on USB power, so trust "plugged" too
             boolean plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
-            if (pod != null && l >= 0) pod.setBattery(l * 100 / s, plugged
-                    || st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL);
+            boolean ch = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
+            if (pod != null && l >= 0) { pod.notCharging = plugged && !ch; pod.setBattery(l * 100 / s, plugged || ch); }
         }
     };
 

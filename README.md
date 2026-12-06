@@ -1,4 +1,4 @@
-# Saran POD — an iOS 27 / Liquid Glass iPod home for the TrimUI Brick
+# SaranPod — an iOS 27 / Liquid Glass iPod home for the TrimUI Brick
 
 A tiny Android launcher (one Activity, one canvas View, no libraries) for the Brick running GammaOS
 (Android 14, 1024x768, 1 GB RAM, no touch). Looks like the "iPod in Liquid Glass" concepts:
@@ -7,6 +7,16 @@ and a Control Centre made of glass widget tiles.
 
 It does not play music itself: it shows and controls whatever is playing (Symfonium) through
 Android's media sessions.
+
+| Widgets | Apps |
+|---|---|
+| ![Widgets](screenshots/widgets.jpg) | ![Apps](screenshots/apps.jpg) |
+| **Now Playing (Classic)** | **Control Centre** |
+| ![Now Playing](screenshots/now-playing-classic.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
+
+Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
+
+![Symfonium with the iOS 27 style](screenshots/symfonium-ios27-style.jpg)
 
 ## Screens
 
@@ -19,7 +29,7 @@ Android's media sessions.
 - **Now Playing**: three styles, picked in Settings: "Album widget" (art card with glass buttons),
   "Classic" (art left, controls right) or "Full screen" (album widget edge to edge).
 - **Apps**: 5 or 4 per row (Settings), tinted glass tiles, Cuscon icons.
-- **Settings** (Saran POD's own): Now Playing style, appearance, button hints (fade/always/off),
+- **Settings** (SaranPod's own): Now Playing style, appearance, button hints (fade/always/off),
   hello, lock screen, apps per row, Android Settings.
 
 Works with any player that publishes a media session (Symfonium, Gramophone, VLC...): it follows
