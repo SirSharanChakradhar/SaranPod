@@ -43,6 +43,8 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
   Every style shows an Apple-Music-style quality badge ("Lossless 24-bit · 44.1 kHz", "Hi-Res Lossless",
   "AAC 256 kbps"...). For Symfonium it reads Symfonium's own song database (root), so streamed songs work
   too; for other players it finds the file in MediaStore and reads its format.
+  Each style also shows where the sound is going: the Bluetooth device by name, 3.5 mm headphones, a USB
+  DAC, HDMI or the speaker (it updates the moment you plug in or connect).
 - **Apps**: 5 or 4 per row (Settings), tinted glass tiles, icons from any installed icon pack.
 - **Settings** (SaranPod's own): Now Playing style, appearance, wallpaper, icon pack (any ADW/Nova-style
   pack, or the apps' own icons), button hints (fade/always/off), hello, lock screen, apps per row,

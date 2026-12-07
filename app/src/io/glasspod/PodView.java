@@ -108,6 +108,8 @@ public class PodView extends View {
 
     void resume() {
         try { ctx.registerReceiver(volRx, new IntentFilter("android.media.VOLUME_CHANGED_ACTION")); } catch (Exception ignored) {}
+        try { audio.registerAudioDeviceCallback(routeCb, ui); } catch (Exception ignored) {}
+        updateRoute();
         sleepAt = prefs.getLong("sleepAt", 0); sleepMin = sleepAt > System.currentTimeMillis() ? prefs.getInt("sleepMin", 0) : 0;
         if (sleepMin == 0) sleepAt = 0;
         connectMedia();
@@ -118,7 +120,7 @@ public class PodView extends View {
         invalidate();
     }
 
-    void pause() { ui.removeCallbacks(tick); try { ctx.unregisterReceiver(volRx); } catch (Exception ignored) {} }
+    void pause() { ui.removeCallbacks(tick); try { ctx.unregisterReceiver(volRx); } catch (Exception ignored) {} try { audio.unregisterAudioDeviceCallback(routeCb); } catch (Exception ignored) {} }
 
     final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -814,6 +816,59 @@ public class PodView extends View {
         return new float[]{512 + (col - 1) * 150, 84 + 545};
     }
 
+    // ------------------------------------------------------------------ audio output (speaker / Bluetooth / 3.5 mm / USB / HDMI)
+
+    volatile String[] route = {"speaker", "Speaker"};
+
+    final android.media.AudioDeviceCallback routeCb = new android.media.AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] d) { updateRoute(); }
+        @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] d) { updateRoute(); }
+    };
+
+    /** Android sends media to the most recently plugged "personal" output: Bluetooth > USB > 3.5 mm > HDMI > speaker. */
+    void updateRoute() {
+        String[] best = {"speaker", "Speaker"}; int rank = 0;
+        try {
+            for (android.media.AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                String pn = d.getProductName() == null ? "" : d.getProductName().toString().trim();
+                if (pn.equals(android.os.Build.MODEL)) pn = "";
+                int t = d.getType(), r = 0; String[] v = null;
+                switch (t) {
+                    case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: case 26: case 27: case 30:   // A2DP, BLE headset/speaker/broadcast
+                        r = 5; v = new String[]{"bt", pn.isEmpty() ? "Bluetooth" : pn}; break;
+                    case android.media.AudioDeviceInfo.TYPE_USB_HEADSET: case android.media.AudioDeviceInfo.TYPE_USB_DEVICE: case android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY:
+                        r = 4; v = new String[]{"usb", pn.isEmpty() ? "USB audio" : pn}; break;
+                    case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET: case android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                        r = 3; v = new String[]{"headphones", "Headphones (3.5 mm)"}; break;
+                    case android.media.AudioDeviceInfo.TYPE_HDMI: case android.media.AudioDeviceInfo.TYPE_HDMI_ARC: case 29:
+                        r = HDMI_RANK; v = new String[]{"tv", "HDMI"}; break;
+                    case android.media.AudioDeviceInfo.TYPE_LINE_ANALOG: case android.media.AudioDeviceInfo.TYPE_LINE_DIGITAL:
+                        r = 2; v = new String[]{"headphones", "Line out"}; break;
+                    case android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+                        r = 1; v = new String[]{"speaker", "Speaker"}; break;
+                }
+                if (v != null && r > rank) { rank = r; best = v; }
+            }
+        } catch (Throwable ignored) {}
+        route = best;
+        invalidate();
+    }
+
+    static final int HDMI_RANK = 2;
+
+    /** "[icon] AirPods   ·   extra" on one line. align 0 = starts at x, 1 = centred. */
+    void drawRouteLine(Canvas c, float x, float y, int align, TextPaint tp, String extra, float maxW) {
+        String[] rt = route;
+        String txt = extra == null || extra.isEmpty() ? rt[1] : rt[1] + "   ·   " + extra;
+        float ic = tp.getTextSize() * 1.2f, gap = tp.getTextSize() * 0.45f;
+        txt = Gfx.fit(txt, tp, maxW - ic - gap);
+        Paint.Align old = tp.getTextAlign(); tp.setTextAlign(Paint.Align.LEFT);
+        float w = ic + gap + tp.measureText(txt), l = align == 1 ? x - w / 2 : x;
+        Gfx.glyph(c, rt[0], l + ic / 2, y - tp.getTextSize() * 0.36f, ic, tp.getColor());
+        c.drawText(txt, l + ic + gap, y, tp);
+        tp.setTextAlign(old);
+    }
+
     // ------------------------------------------------------------------ audio quality badge
 
     volatile String[] quality; String qualKey = "";
@@ -1316,7 +1371,8 @@ public class PodView extends View {
         String app = playerName();
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
         String alb = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
-        c.drawText(Gfx.fit((alb == null ? "" : alb + "   ·   ") + app + tail, src, 900), DW / 2, 752, src);
+        src.setColor(0xb3ffffff);
+        drawRouteLine(c, DW / 2, 748, 1, src, (alb == null ? "" : alb + "   ·   ") + app + tail, 940);
     }
 
     final Paint shadeCard = new Paint(Paint.ANTI_ALIAS_FLAG) {{
@@ -1482,6 +1538,7 @@ public class PodView extends View {
         if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 14, q[1] - 9, Gfx.text(Gfx.BOLD, 19, 0xffff375f)); }
 
         // right: lyrics
+        drawRouteLine(c, 500, 52, 0, Gfx.text(Gfx.SEMI, 21, 0xb3ffffff), playerName(), 300);
         ensureLyrics(title, artist(), duration());
         drawLyrics(c, 500, DW - 48);
     }
@@ -1573,7 +1630,8 @@ public class PodView extends View {
         drawBadge(c, pl, py - 72, 0, 1f);
         String alb = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
-        c.drawText(Gfx.fit((alb == null ? "" : alb + "   ·   ") + playerName() + tail, al, 600), pl, py - 24, al);
+        al.setColor(0xb3ffffff);
+        drawRouteLine(c, pl, py - 24, 0, al, (alb == null ? "" : alb + "   ·   ") + playerName() + tail, 620);
         TextPaint tm = Gfx.text(Gfx.SEMI, 24, 0xe6ffffff); tm.setTextAlign(Paint.Align.RIGHT);
         c.drawText(mmss(position()) + "  /  -" + mmss(Math.max(0, duration() - position())), pr, py - 24, tm);
         boolean pf = npRow == 1;
@@ -1631,7 +1689,8 @@ public class PodView extends View {
         TextPaint src = Gfx.text(Gfx.MED, 22, 0x77ffffff); src.setTextAlign(Paint.Align.CENTER);
         String app = playerName();
         String tail = sleepAt > 0 ? "   ·   Sleep in " + Math.max(1, (sleepAt - System.currentTimeMillis()) / 60000) + " min" : "";
-        c.drawText(app + tail, DW / 2, 720, src);
+        src.setColor(0xa6ffffff);
+        drawRouteLine(c, DW / 2, 724, 1, src, app + tail, 900);
     }
 
     // WIDGETS (iPhone "Today" page, left of Home) ----------------------------

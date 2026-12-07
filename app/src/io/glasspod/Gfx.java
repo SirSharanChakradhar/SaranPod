@@ -336,6 +336,33 @@ final class Gfx {
                 }
                 break;
             }
+            case "headphones": {
+                p.setStrokeWidth(s * 0.09f);
+                c.drawArc(new RectF(cx - s * 0.4f, cy - s * 0.42f, cx + s * 0.4f, cy + s * 0.38f), 180, 180, false, p);
+                Paint f = icon(color, 0); f.setStyle(Paint.Style.FILL);
+                c.drawRoundRect(new RectF(cx - s * 0.46f, cy - s * 0.02f, cx - s * 0.22f, cy + s * 0.42f), s * 0.08f, s * 0.08f, f);
+                c.drawRoundRect(new RectF(cx + s * 0.22f, cy - s * 0.02f, cx + s * 0.46f, cy + s * 0.42f), s * 0.08f, s * 0.08f, f);
+                break;
+            }
+            case "usb": {
+                p.setStrokeWidth(s * 0.08f);
+                c.drawLine(cx, cy - s * 0.32f, cx, cy + s * 0.38f, p);
+                c.drawLine(cx, cy + s * 0.1f, cx - s * 0.26f, cy - s * 0.08f, p); c.drawLine(cx - s * 0.26f, cy - s * 0.08f, cx - s * 0.26f, cy - s * 0.2f, p);
+                c.drawLine(cx, cy + s * 0.2f, cx + s * 0.26f, cy + s * 0.02f, p); c.drawLine(cx + s * 0.26f, cy + s * 0.02f, cx + s * 0.26f, cy - s * 0.1f, p);
+                Paint f = icon(color, 0); f.setStyle(Paint.Style.FILL);
+                Path t = new Path(); t.moveTo(cx, cy - s * 0.46f); t.lineTo(cx - s * 0.11f, cy - s * 0.28f); t.lineTo(cx + s * 0.11f, cy - s * 0.28f); t.close();
+                c.drawPath(t, f);
+                c.drawCircle(cx - s * 0.26f, cy - s * 0.24f, s * 0.07f, f);
+                c.drawRect(cx + s * 0.19f, cy - s * 0.2f, cx + s * 0.33f, cy - s * 0.08f, f);
+                c.drawCircle(cx, cy + s * 0.4f, s * 0.09f, f);
+                break;
+            }
+            case "tv": {
+                p.setStrokeWidth(s * 0.08f);
+                c.drawRoundRect(new RectF(cx - s * 0.46f, cy - s * 0.34f, cx + s * 0.46f, cy + s * 0.22f), s * 0.08f, s * 0.08f, p);
+                c.drawLine(cx - s * 0.2f, cy + s * 0.4f, cx + s * 0.2f, cy + s * 0.4f, p);
+                break;
+            }
             case "speaker": {
                 Paint f = icon(color, 0); f.setStyle(Paint.Style.FILL);
                 Path sp = new Path();
