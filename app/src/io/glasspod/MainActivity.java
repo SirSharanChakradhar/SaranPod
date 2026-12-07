@@ -83,7 +83,10 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (i.hasExtra("style")) pod.npStyle = Math.max(0, Math.min(3, i.getIntExtra("style", 0)));   // preview only, not saved
-        if ("now".equals(i.getStringExtra("screen"))) { pod.helloAt = 0; pod.go(PodView.NOW); } else pod.goHome();
+        String scr = i.getStringExtra("screen");
+        if ("now".equals(scr)) { pod.helloAt = 0; pod.go(PodView.NOW); }
+        else if ("music".equals(scr)) { pod.helloAt = 0; pod.openLibrary(); }
+        else pod.goHome();
     }
 
     @Override public void onBackPressed() { pod.back(); }

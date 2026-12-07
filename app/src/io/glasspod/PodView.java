@@ -27,7 +27,12 @@ import java.util.*;
  */
 public class PodView extends View {
     static final float DW = 1024, DH = 768;
-    static final int HOME = 0, NOW = 1, APPS = 2, CC = 3, LOCK = 4, SET = 5, WID = 6;
+    static final int HOME = 0, NOW = 1, APPS = 2, CC = 3, LOCK = 4, SET = 5, WID = 6, LIB = 7;
+    final Lib lib = new Lib(this);   // iPod-style music library (browses Symfonium)
+
+    void toastMsg(String s) { toast = s; toastUntil = SystemClock.uptimeMillis() + 1800; invalidate(); }
+
+    void openLibrary() { lib.open(); go(LIB); }
     static final String MUSIC_PKG = "app.symfonik.music.player";
 
     final Context ctx;
@@ -120,7 +125,7 @@ public class PodView extends View {
         invalidate();
     }
 
-    void pause() { ui.removeCallbacks(tick); try { ctx.unregisterReceiver(volRx); } catch (Exception ignored) {} try { audio.unregisterAudioDeviceCallback(routeCb); } catch (Exception ignored) {} }
+    void pause() { lib.disconnect(); ui.removeCallbacks(tick); try { ctx.unregisterReceiver(volRx); } catch (Exception ignored) {} try { audio.unregisterAudioDeviceCallback(routeCb); } catch (Exception ignored) {} }
 
     final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -668,7 +673,10 @@ public class PodView extends View {
     /** Screen turned on: show the lock screen (like an iPhone/iPod waking up). */
     void lock() { if (!lockOn) return; prevScreen = screenId; screenId = LOCK; trans = 0f; hintAt = SystemClock.uptimeMillis(); invalidate(); }
 
-    void back() { if (screenId != HOME) go(HOME); }
+    void back() {
+        if (screenId == LIB && lib.pop()) return;
+        if (screenId != HOME) go(HOME);
+    }
 
     boolean consumes(int code) {
         switch (code) {
@@ -702,6 +710,9 @@ public class PodView extends View {
             int d = code == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1;
             appSel = Math.max(0, Math.min(apps.size() - 1, (appSel / PER + d) * PER)); invalidate(); return true;
         }
+        if (screenId == LIB && (code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1)) {
+            lib.page(code == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1); return true;
+        }
         if (code == KeyEvent.KEYCODE_BUTTON_L2 || code == KeyEvent.KEYCODE_BUTTON_R2) { seek(code == KeyEvent.KEYCODE_BUTTON_L2 ? -10000 : 10000); return true; }
         if (code == KeyEvent.KEYCODE_BUTTON_MODE) { go(HOME); return true; }
         // global buttons
@@ -730,6 +741,12 @@ public class PodView extends View {
         if (screenId == LOCK) {
             if (ok) { helloAt = 0; go(HOME); }
             return true;
+        }
+        if (screenId == LIB) {
+            if (dy != 0) { lib.move(dy); return true; }
+            if (ok || dx > 0) { lib.enter(); return true; }
+            if (dx < 0) { back(); return true; }
+            return false;
         }
         switch (screenId) {
             case HOME:
@@ -1109,7 +1126,7 @@ public class PodView extends View {
     void openMenu(String id) {
         switch (id) {
             case "now": go(NOW); break;
-            case "music": launch(MUSIC_PKG); break;
+            case "music": openLibrary(); break;
             case "apps": go(APPS); break;
             case "cc": go(CC); break;
             case "settings": go(SET); break;
@@ -1151,7 +1168,7 @@ public class PodView extends View {
         else {
             bmp.setAlpha(255);
             c.drawBitmap(bgBlur(), null, screen, bmp);
-            c.drawColor((screenId == APPS || screenId == SET || screenId == WID) && !dark() ? 0x33ffffff : 0x59000000);
+            c.drawColor((screenId == APPS || screenId == SET || screenId == WID || screenId == LIB) && !dark() ? 0x33ffffff : 0x59000000);
         }
 
         int a = (int) (255 * trans);
@@ -1166,10 +1183,11 @@ public class PodView extends View {
             case LOCK: anim |= drawLock(c, now); break;
             case SET: drawSettings(c); break;
             case WID: drawWidgets(c); break;
+            case LIB: lib.draw(c, dark()); break;
         }
         c.restore();
         boolean hintDark = screenId == LOCK ? true : screenId == HOME ? (art != null ? artLuma : wallLuma) < 0.55f
-                : ((screenId != APPS && screenId != SET && screenId != WID) || dark());
+                : ((screenId != APPS && screenId != SET && screenId != WID && screenId != LIB) || dark());
         drawHints(c, hintDark);
         drawVolumeHud(c, now);
         c.restore();
@@ -2184,7 +2202,8 @@ public class PodView extends View {
             {"A", "Toggle", "SELECT", "Close", "B", "Back"},
             {"A", "Unlock", "START", "Play", "L1 R1", "Skip"},
             {"▲▼", "Choose", "◀▶", "Change", "B", "Back"},
-            {"✚", "Move", "A", "Open", "B", "Home"}};
+            {"✚", "Move", "A", "Open", "B", "Home"},
+            {"▲▼", "Choose", "A", "Open", "L1 R1", "Page", "B", "Back"}};
 
     /** Small button-hint chips, centred in the status row. */
     void drawHints(Canvas c, boolean dark) {
