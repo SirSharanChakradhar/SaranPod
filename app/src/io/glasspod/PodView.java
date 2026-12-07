@@ -33,6 +33,7 @@ public class PodView extends View {
     void toastMsg(String s) { toast = s; toastUntil = SystemClock.uptimeMillis() + 1800; invalidate(); }
 
     void openLibrary() { lib.open(); go(LIB); }
+    boolean backToLib;   // Now Playing opened from the library: B returns to the list you were in
     static final String MUSIC_PKG = "app.symfonik.music.player";
 
     final Context ctx;
@@ -661,6 +662,7 @@ public class PodView extends View {
 
     void go(int s) {
         if (s == screenId) return;
+        if (s == HOME) backToLib = false;
         prevScreen = screenId; screenId = s; trans = 0f; hintAt = SystemClock.uptimeMillis();
         if (s == CC) refreshToggles();
         if (s == WID) fetchWeather(false);
@@ -668,13 +670,14 @@ public class PodView extends View {
         invalidate();
     }
 
-    void goHome() { go(HOME); }
+    void goHome() { backToLib = false; go(HOME); }
 
     /** Screen turned on: show the lock screen (like an iPhone/iPod waking up). */
     void lock() { if (!lockOn) return; prevScreen = screenId; screenId = LOCK; trans = 0f; hintAt = SystemClock.uptimeMillis(); invalidate(); }
 
     void back() {
         if (screenId == LIB && lib.pop()) return;
+        if (screenId == NOW && backToLib) { backToLib = false; go(LIB); return; }
         if (screenId != HOME) go(HOME);
     }
 

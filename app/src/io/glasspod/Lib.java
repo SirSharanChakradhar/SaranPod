@@ -197,6 +197,7 @@ final class Lib {
             mc.getTransportControls().playFromMediaId(it.id, null);
         }
         v.go(PodView.NOW);
+        v.backToLib = true;
     }
 
     void jumpInQueue(MediaController mc) {
