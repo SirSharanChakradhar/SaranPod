@@ -800,9 +800,9 @@ public class PodView extends View {
             return new float[]{512, 628};
         }
         if (npStyle == 3) {   // lyrics: controls under the art on the left
-            if (row == 1) return new float[]{LX, 566};
-            if (row == 2) return new float[]{LX + (col - 1) * 112, 640};
-            return new float[]{LX + (col - 1) * 112, 712};
+            if (row == 1) return new float[]{LX, 506};
+            if (row == 2) return new float[]{LX + (col - 1) * 136, 606};
+            return new float[]{LX + (col - 1) * 136, 706};
         }
         if (npStyle == 2) {   // full screen
             if (row == 0) return new float[]{DW - 36 - 40 - (2 - col) * 96, 120};
@@ -1443,40 +1443,40 @@ public class PodView extends View {
     void drawNowLyrics(Canvas c, String title) {
         c.drawColor(0x40000000);
         // left: art, title, artist, progress, controls
-        float s = 296;
-        RectF ar = new RectF(LX - s / 2, 84, LX + s / 2, 84 + s);
+        float s = 256;
+        RectF ar = new RectF(LX - s / 2, 80, LX + s / 2, 80 + s);
         Gfx.shadow(c, ar, 16, 3f);
         if (art != null) Gfx.round(c, art, ar, 16, 255);
         else { Gfx.pill(c, ar, 16, 0xff2c2c30); Gfx.glyph(c, "music", LX, ar.centerY(), 100, 0x66ffffff); }
         TextPaint tt = Gfx.text(Gfx.BOLD, 30, Color.WHITE); tt.setTextAlign(Paint.Align.CENTER);
         TextPaint aa = Gfx.text(Gfx.MED, 23, 0xb3ffffff); aa.setTextAlign(Paint.Align.CENTER);
-        c.drawText(Gfx.fit(title, tt, 400), LX, 422, tt);
-        c.drawText(Gfx.fit(artist(), aa, 400), LX, 454, aa);
-        drawBadge(c, LX, 496, 1, 0.95f);
-        float pl = LX - 180, pr = LX + 180, py = npPos(1, 0)[1];
+        c.drawText(Gfx.fit(title, tt, 400), LX, 376, tt);
+        c.drawText(Gfx.fit(artist(), aa, 400), LX, 406, aa);
+        drawBadge(c, LX, 444, 1, 0.95f);
+        float pl = LX - 190, pr = LX + 190, py = npPos(1, 0)[1];
         boolean pf = npRow == 1;
         Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pr, py + (pf ? 4 : 2.5f)), 4, 0x40ffffff);
         Gfx.pill(c, new RectF(pl, py - (pf ? 4 : 2.5f), pl + (pr - pl) * progress(), py + (pf ? 4 : 2.5f)), 4, 0xe6ffffff);
         dotPaint.setColor(Color.WHITE); c.drawCircle(pl + (pr - pl) * progress(), py, pf ? 9 : 6, dotPaint);
         if (pf) Gfx.glow(c, pl + (pr - pl) * progress(), py, 36, 1f);
-        TextPaint tm = Gfx.text(Gfx.MED, 19, 0x99ffffff);
-        c.drawText(mmss(position()), pl, py + 28, tm);
+        TextPaint tm = Gfx.text(Gfx.MED, 22, 0x99ffffff);
+        c.drawText(mmss(position()), pl, py + 32, tm);
         tm.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 28, tm);
-        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 74 : 58, 1f); }
+        c.drawText("-" + mmss(Math.max(0, duration() - position())), pr, py + 32, tm);
+        if (npRow == 2) { float[] q = npPos(2, npCol); Gfx.glow(c, q[0], q[1], npCol == 1 ? 100 : 80, 1f); }
         float[] p0 = npPos(2, 0), p1 = npPos(2, 1), p2 = npPos(2, 2);
-        Gfx.skip(c, p0[0], p0[1], 46, f(2, 0), false);
-        if (playing()) Gfx.pause(c, p1[0], p1[1], 56, f(2, 1)); else Gfx.play(c, p1[0] + 4, p1[1], 56, f(2, 1));
-        Gfx.skip(c, p2[0], p2[1], 46, f(2, 2), true);
+        Gfx.skip(c, p0[0], p0[1], 64, f(2, 0), false);
+        if (playing()) Gfx.pause(c, p1[0], p1[1], 80, f(2, 1)); else Gfx.play(c, p1[0] + 5, p1[1], 80, f(2, 1));
+        Gfx.skip(c, p2[0], p2[1], 64, f(2, 2), true);
         String sh = actionIcon("shuffle"), rp = actionIcon("repeat"), fv = actionIcon("favorite");
         boolean[] on = {sh != null && sh.contains("_on"), rp != null && rp.contains("_on"), fv != null && !fv.contains("border")};
         String[] ids = {"shuffle", "repeat", "heart"};
         for (int i = 0; i < 3; i++) {
             float[] q = npPos(0, i);
-            if (npRow == 0 && npCol == i) Gfx.glow(c, q[0], q[1], 50, 1f);
-            Gfx.glyph(c, ids[i], q[0], q[1], 32, on[i] ? 0xffff375f : f(0, i));
+            if (npRow == 0 && npCol == i) Gfx.glow(c, q[0], q[1], 68, 1f);
+            Gfx.glyph(c, ids[i], q[0], q[1], 46, on[i] ? 0xffff375f : f(0, i));
         }
-        if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 10, q[1] - 6, Gfx.text(Gfx.BOLD, 15, 0xffff375f)); }
+        if (rp != null && rp.contains("one")) { float[] q = npPos(0, 1); c.drawText("1", q[0] + 14, q[1] - 9, Gfx.text(Gfx.BOLD, 19, 0xffff375f)); }
 
         // right: lyrics
         ensureLyrics(title, artist(), duration());
