@@ -46,6 +46,11 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
   Each style also shows where the sound is going: the Bluetooth device by name, 3.5 mm headphones, a USB
   DAC, HDMI or the speaker (it updates the moment you plug in or connect).
 - **Apps**: 5 or 4 per row (Settings), tinted glass tiles, icons from any installed icon pack.
+- **Music library**: the Music menu item opens big iPod-style lists (Playlists, Artists, Albums,
+  Favourite Songs, Recently Played/Added, Genres, Shuffle All). It browses Symfonium through its
+  media browser service (the one Android Auto uses) and asks Symfonium to play in the background.
+  Picking a song inside an album or playlist plays the whole list from that song. ▲▼ choose,
+  A / ▶ open, B / ◀ back, L1/R1 page. "Open Symfonium" is the last row.
 - **Settings** (SaranPod's own): Now Playing style, appearance, wallpaper, icon pack (any ADW/Nova-style
   pack, or the apps' own icons), button hints (fade/always/off), hello, lock screen, apps per row,
   Android Settings.
