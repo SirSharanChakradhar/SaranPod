@@ -126,10 +126,13 @@ public class PodView extends View {
         @Override public void run() {
             if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { sleepAt = 0; sleepMin = 0; }
             Date d = new Date(); timeStr = timeFmt.format(d); dateStr = dateFmt.format(d);
+            if (++tickN % 30 == 0) refreshToggles();
             invalidate();
             ui.postDelayed(this, 1000);
         }
     };
+
+    int tickN = 0;
 
     void setBattery(int l, boolean ch) { battery = l; charging = ch; invalidate(); }
 
@@ -1171,6 +1174,13 @@ public class PodView extends View {
         if (anim || now < volumeHudUntil || now < toastUntil || now - hintAt < 3100) postInvalidateOnAnimation();
     }
 
+    /** Wi-Fi icon: bright when connected, faint when on but not connected, hidden when Wi-Fi is off. */
+    void drawWifi(Canvas c, float cx, float cy, int color) {
+        if (!wifiOn) return;
+        int col = ipLabel.isEmpty() ? (color & 0x00ffffff) | 0x59000000 : color;
+        Gfx.glyph(c, "wifi", cx, cy - 1, 26, col);
+    }
+
     void drawStatus(Canvas c, int color, boolean withTime, float y) {
         TextPaint t = Gfx.text(Gfx.SEMI, 24, color);
         if (withTime) c.drawText(timeStr, NP_M, y, t);
@@ -1179,6 +1189,7 @@ public class PodView extends View {
             String pct = battery + "%";
             float bx = DW - NP_M - 45;
             c.drawText(pct, bx - 10 - s.measureText(pct), y, s);
+            drawWifi(c, bx - 10 - s.measureText(pct) - 24, y - 8, color);
             Gfx.battery(c, bx, y - 8, battery, charging, color);
         }
     }
@@ -1195,7 +1206,8 @@ public class PodView extends View {
         // panel header like the reference: name left, play state + battery right
         TextPaint h = Gfx.text(Gfx.SEMI, 22, dim);
         c.drawText("SaranPod", panel.left + 36, 82, h);
-        if (playing()) Gfx.play(c, panel.right - 102, 74, 18, fg);
+        if (playing()) Gfx.play(c, panel.right - 130, 74, 18, fg);
+        drawWifi(c, panel.right - 102, 74, fg);
         if (battery >= 0) Gfx.battery(c, panel.right - 80, 74, battery, charging, fg);
 
         float top = 112, row = 76;
@@ -1356,6 +1368,7 @@ public class PodView extends View {
             TextPaint s = Gfx.text(Gfx.SEMI, 22, Color.WHITE);
             float bx = DW - NP_M - 45;
             Gfx.glassText(c, battery + "%", bx - 10, 52, alignRight(s), bgBlur(), screen, false);
+            if (wifiOn && !ipLabel.isEmpty()) Gfx.glassGlyph(c, "wifi", bx - 10 - s.measureText(battery + "%") - 24, 43, 26, bgBlur(), screen, false);
             Gfx.glassBattery(c, bx, 44, battery, bgBlur(), screen, false);
         } else drawStatus(c, Color.WHITE, false, 52);
         if (charging) {
@@ -2065,11 +2078,11 @@ public class PodView extends View {
         float x = ar.right + 24, w = r.right - x - 170;
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
         TextPaint t = Gfx.text(Gfx.SEMI, 28, Color.WHITE), a = Gfx.text(Gfx.MED, 22, 0x99ffffff);
-        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, t, w), x, r.top + 66, t);
-        c.drawText(Gfx.fit(title == null ? "Symfonium" : artist(), a, w), x, r.top + 98, a);
-        Gfx.pill(c, new RectF(x, r.bottom - 38, r.right - 30, r.bottom - 32), 3, 0x33ffffff);
-        Gfx.pill(c, new RectF(x, r.bottom - 38, x + (r.right - 30 - x) * progress(), r.bottom - 32), 3, Color.WHITE);
-        float bx = r.right - 100, by = r.top + 72;
+        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, t, w), x, r.top + 56, t);
+        c.drawText(Gfx.fit(title == null ? "Symfonium" : artist(), a, w), x, r.top + 86, a);
+        Gfx.pill(c, new RectF(x, r.bottom - 32, r.right - 30, r.bottom - 27), 3, 0x33ffffff);
+        Gfx.pill(c, new RectF(x, r.bottom - 32, x + (r.right - 30 - x) * progress(), r.bottom - 27), 3, Color.WHITE);
+        float bx = r.right - 80, by = r.top + 58;
         if (playing()) Gfx.pause(c, bx, by, 46, Color.WHITE); else Gfx.play(c, bx, by, 46, Color.WHITE);
     }
 
