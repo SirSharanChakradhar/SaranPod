@@ -79,7 +79,12 @@ public class MainActivity extends Activity {
     }
 
     /** HOME pressed while we are the launcher: go back to the main menu. */
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); pod.goHome(); }
+    /** HOME press -> Home. "am start ... --es screen now" opens Now Playing (handy for testing from adb). */
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.hasExtra("style")) pod.npStyle = Math.max(0, Math.min(3, i.getIntExtra("style", 0)));   // preview only, not saved
+        if ("now".equals(i.getStringExtra("screen"))) { pod.helloAt = 0; pod.go(PodView.NOW); } else pod.goHome();
+    }
 
     @Override public void onBackPressed() { pod.back(); }
 

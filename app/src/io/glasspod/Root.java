@@ -7,9 +7,13 @@ import java.io.InputStreamReader;
 final class Root {
     private Root() {}
 
-    static String run(String cmd) {
+    static String run(String cmd) { return run(cmd, false); }
+
+    /** global = run in the system's mount namespace (Magisk --mount-master), needed to see other apps' /data/data. */
+    static String run(String cmd, boolean global) {
         try {
-            Process p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            Process p = (global ? new ProcessBuilder("su", "--mount-master", "-c", cmd) : new ProcessBuilder("su", "-c", cmd))
+                    .redirectErrorStream(true).start();
             StringBuilder sb = new StringBuilder();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 for (String l; (l = r.readLine()) != null; ) sb.append(l).append('\n');

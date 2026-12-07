@@ -982,9 +982,12 @@ public class PodView extends View {
                 w.write("select codec, bitrate, sample_rate, bits_per_sample, channel_count from songs where title = '" + tq
                         + "' order by min(abs(duration - " + dur + "), abs(duration * 1000 - " + dur + ")) limit 1;\n");
             }
-            String out = Root.run("sqlite3 -readonly /data/data/" + MUSIC_PKG + "/databases/database.db < " + f.getPath());
-            if (out == null || !out.contains("|")) return null;
-            String[] v = out.split("\n")[0].split("\\|", -1);
+            String out = Root.run("sqlite3 -readonly /data/data/" + MUSIC_PKG + "/databases/database.db < " + f.getPath(), true);
+            if (out == null) return null;
+            String line = null;
+            for (String l : out.split("\n")) if (l.split("\\|", -1).length == 5) { line = l; break; }
+            if (line == null) return null;
+            String[] v = line.split("\\|", -1);
             return describe(v[0], num(v[1]), num(v[2]), num(v[3]), num(v[4]));
         } catch (Throwable e) { return null; }
     }
@@ -1424,7 +1427,7 @@ public class PodView extends View {
         c.restore();
         float k = card.width() / 600f, L = card.left, T = card.top;
 
-        npChip(c, title, L + 22, T + 22, 176 * k);
+        npChip(c, title, L + 22, T + 22, 150 * k);
         npButtons(c);
         npProgress(c, L + 36, card.right - 36, npPos(1, 0)[1]);
         npTransport(c);
@@ -1574,6 +1577,8 @@ public class PodView extends View {
         drawLyrics(c, 500, DW - 48);
     }
 
+    TextPaint lyrFadeP;
+
     void drawLyrics(Canvas c, float x0, float x1) {
         List<Lyr> L = lyr;
         if (L == null || L.isEmpty()) {
@@ -1613,7 +1618,15 @@ public class PodView extends View {
                 int al = i < cur ? Math.max(0x1a, 0x40 - d * 8) : Math.max(0x22, 0x66 - d * 10);
                 off.setColor((al << 24) | 0xffffff); p = off;
             }
-            for (int r = 0; r < rows.length; r++) c.drawText(rows[r], x0, y + lh * (r + 1) - 8, p);
+            for (int r = 0; r < rows.length; r++) {
+                float ry = y + lh * (r + 1) - 8;
+                if (ry < 150) {   // fade out under the status row instead of being cut off by it
+                    if (ry < 100) continue;
+                    if (lyrFadeP == null) lyrFadeP = new TextPaint(on);
+                    lyrFadeP.setColor(p.getColor()); lyrFadeP.setAlpha((int) (Color.alpha(p.getColor()) * (ry - 100) / 50f));
+                    c.drawText(rows[r], x0, ry, lyrFadeP);
+                } else c.drawText(rows[r], x0, ry, p);
+            }
         }
         c.restore();
         if (!lyrSynced) { TextPaint n = Gfx.text(Gfx.MED, 18, 0x66ffffff); c.drawText("Lyrics not time-synced", x0, DH - 24, n); }
