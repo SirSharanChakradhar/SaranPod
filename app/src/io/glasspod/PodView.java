@@ -905,14 +905,14 @@ public class PodView extends View {
         return new String[]{label, detail.replaceAll(" · $", "")};
     }
 
-    /** Apple-Music-style quality pill. align: 0 starts at x, 1 centred on x. Returns its width. */
+    /** Apple-Music-style quality pill. align: 0 starts at x, 1 centred on x, 2 ends at x. Returns its width. */
     float drawBadge(Canvas c, float x, float cy, int align, float scale) {
         String[] q = quality();
         if (q == null) return 0;
         TextPaint lp = Gfx.text(Gfx.SEMI, 20 * scale, 0xf2ffffff), dp = Gfx.text(Gfx.MED, 18 * scale, 0xb3ffffff);
         float ic = 24 * scale, pad = 14 * scale, gap = 8 * scale;
         float w = pad + ic + gap + lp.measureText(q[0]) + (q[1].isEmpty() ? 0 : gap * 1.5f + dp.measureText(q[1])) + pad;
-        float h = 36 * scale, l = align == 1 ? x - w / 2 : x;
+        float h = 36 * scale, l = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
         RectF r = new RectF(l, cy - h / 2, l + w, cy + h / 2);
         Gfx.glass(c, r, h / 2, bgBlur(), screen, true, 1f);
         Paint wp = Gfx.icon(0xf2ffffff, 2.6f * scale);    // lossless mark: a little waveform
@@ -1113,6 +1113,7 @@ public class PodView extends View {
                 TextPaint tt = Gfx.text(Gfx.SEMI, 28, 0xeeffffff); tt.setTextAlign(Paint.Align.RIGHT);
                 tt.setShadowLayer(10, 0, 2, 0x66000000);
                 c.drawText(Gfx.fit("Paused · " + title, tt, 520), DW - 48, 600, tt);
+                drawBadge(c, DW - 48, 640, 2, 1f);
             }
         } else {
             c.drawRect(436, 420, DW, DH, bottomShade);
@@ -1120,6 +1121,7 @@ public class PodView extends View {
             tt.setShadowLayer(12, 0, 2, 0x66000000);
             TextPaint aa = Gfx.text(Gfx.SEMI, 26, 0xddffffff); aa.setTextAlign(Paint.Align.RIGHT);
             aa.setShadowLayer(10, 0, 2, 0x66000000);
+            drawBadge(c, DW - 48, 532, 2, 1f);
             c.drawText(Gfx.fit(title, tt, 520), DW - 48, 582, tt);
             c.drawText(Gfx.fit(artist(), aa, 520), DW - 48, 618, aa);
             TextPaint clk = Gfx.text(Gfx.SEMI, 24, Color.WHITE); clk.setTextAlign(Paint.Align.RIGHT);
@@ -1230,6 +1232,7 @@ public class PodView extends View {
         Gfx.pill(c, new RectF(ar.right + 20, w.bottom - 34, ar.right + 20 + (w.right - 100 - ar.right) * progress(), w.bottom - 29), 3, Color.WHITE);
         if (playing()) Gfx.pause(c, w.right - 46, w.centerY(), 34, Color.WHITE);
         else Gfx.glassGlyph(c, "#play", w.right - 44, w.centerY(), 38, bgBlur(), screen, false);
+        if (title != null) drawBadge(c, DW / 2, 652, 1, 1f);
         TextPaint u2 = Gfx.text(Gfx.MED, 21, 0x99ffffff); u2.setTextAlign(Paint.Align.CENTER);
         c.drawText("Press A to unlock", DW / 2, 720, u2);
         return false;
@@ -1801,6 +1804,7 @@ public class PodView extends View {
         Gfx.pill(c, new RectF(in.left + 20, in.bottom - 22, in.left + 20 + (in.width() - 40) * progress(), in.bottom - 18), 2, Color.WHITE);
         if (playing()) Gfx.pause(c, in.right - 34, in.top + 34, 26, Color.WHITE); else Gfx.play(c, in.right - 32, in.top + 34, 26, Color.WHITE);
         if (art == null) Gfx.glyph(c, "music", in.centerX(), in.centerY() - 30, 70, 0x88ffffff);
+        if (title != null) drawBadge(c, in.left + 18, in.top + 34, 0, 0.85f);
     }
 
     final Paint shadeSmall = new Paint(Paint.ANTI_ALIAS_FLAG);
