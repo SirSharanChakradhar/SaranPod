@@ -151,6 +151,7 @@ public class MainActivity extends Activity {
         else if ("apps".equals(scr)) { pod.helloAt = 0; pod.go(PodView.APPS); }
         else if ("cc".equals(scr)) { pod.helloAt = 0; pod.go(PodView.CC); }
         else if ("set".equals(scr)) { pod.helloAt = 0; pod.go(PodView.SET); }
+        else if ("wid".equals(scr)) { pod.helloAt = 0; pod.go(PodView.WID); }
         else pod.goHome();
     }
 

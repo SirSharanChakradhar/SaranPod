@@ -1952,9 +1952,11 @@ public class PodView extends View {
         for (int i = 0; i < widgets.size(); i++) {
             Tile t = widgets.get(i);
             boolean foc = i == widSel;
-            if (foc) Gfx.glow(c, t.r.centerX(), t.r.centerY(), Math.max(t.r.width(), t.r.height()) * 0.75f, 0.55f);
+            // iOS 27: the chosen widget lifts a little (bigger, soft shadow, bright rim) instead of a thick ring
+            c.save();
+            if (foc) { c.scale(1.045f, 1.045f, t.r.centerX(), t.r.centerY()); Gfx.shadow(c, t.r, 46, 2.2f); }
             Gfx.glass(c, t.r, 46, bgBlur(), screen, true, 1f);
-            if (foc) focusRing(c, t.r, 46, true);
+            if (foc) c.drawRoundRect(t.r, 46, 46, Gfx.icon(0xd9ffffff, 3f));
             switch (t.id) {
                 case "clock": wClock(c, t.r); break;
                 case "weather": wWeather(c, t.r); break;
@@ -1965,6 +1967,7 @@ public class PodView extends View {
                 case "timer": wTimer(c, t.r); break;
                 case "storage": wStorage(c, t.r); break;
             }
+            c.restore();
         }
     }
 
@@ -1988,7 +1991,17 @@ public class PodView extends View {
         c.drawText("BNE", cx, cy + R * 0.48f, t);
     }
 
-    void wWeather(Canvas c, RectF r) {   // iOS medium weather
+    final Paint skyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    void wWeather(Canvas c, RectF r) {   // iOS medium weather, on its sky colour
+        int top, bot;
+        boolean rain = wxCode >= 51, cloud = wxCode >= 2 && !rain;
+        if (rain) { top = wxDay ? 0xff3d4a5c : 0xff161d29; bot = wxDay ? 0xff66768a : 0xff2e3747; }
+        else if (cloud) { top = wxDay ? 0xff5f7186 : 0xff1b2330; bot = wxDay ? 0xff92a3b6 : 0xff384354; }
+        else { top = wxDay ? 0xff2f80d9 : 0xff0a1633; bot = wxDay ? 0xff74b8ef : 0xff27396a; }
+        skyPaint.setShader(new LinearGradient(0, r.top, 0, r.bottom, top, bot, Shader.TileMode.CLAMP));
+        skyPaint.setAlpha(235);
+        c.drawRoundRect(r, 46, 46, skyPaint);
         TextPaint city = Gfx.text(Gfx.SEMI, 22, Color.WHITE);
         c.drawText(WX_PLACE, r.left + 24, r.top + 42, city);
         TextPaint big = Gfx.text(Gfx.REG, 62, Color.WHITE);
@@ -2039,6 +2052,8 @@ public class PodView extends View {
         c.drawText(new SimpleDateFormat("EEEE", Locale.getDefault()).format(now).toUpperCase(Locale.getDefault()), r.left + 22, r.top + 42, d);
         TextPaint big = Gfx.text(Gfx.REG, 84, Color.WHITE);
         c.drawText(new SimpleDateFormat("d", Locale.getDefault()).format(now), r.left + 18, r.top + 120, big);
+        TextPaint ev = Gfx.text(Gfx.SEMI, 18, 0xccffffff);
+        c.drawText("No events today", r.left + 22, r.top + 152, ev);
         TextPaint m = Gfx.text(Gfx.MED, 19, 0x99ffffff);
         c.drawText(new SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(now), r.left + 22, r.bottom - 22, m);
     }
@@ -2049,7 +2064,7 @@ public class PodView extends View {
         Paint ring = Gfx.icon(0x2affffff, 12f); c.drawCircle(cx, cy, R, ring);
         ring.setColor(charging ? 0xff30d158 : lvl <= 20 ? 0xffff453a : 0xff30d158); ring.setStrokeCap(Paint.Cap.ROUND);
         c.drawArc(new RectF(cx - R, cy - R, cx + R, cy + R), -90, 360f * lvl / 100f, false, ring);
-        Gfx.glyph(c, "music", cx, cy, 40, Color.WHITE);
+        drawBrick(c, cx, cy, 0.78f);
         TextPaint t = Gfx.text(Gfx.BOLD, 30, Color.WHITE); t.setTextAlign(Paint.Align.CENTER);
         c.drawText(lvl + "%", cx, r.bottom - 22, t);
         if (charging) Gfx.battery(c, r.right - 62, r.top + 30, lvl, true, Color.WHITE);
@@ -2462,12 +2477,7 @@ public class PodView extends View {
         c.drawCircle(cx, cy, rr, ring);
         ring.setColor(lvl <= 20 ? 0xffff453a : charging ? 0xff30d158 : Color.WHITE); ring.setStrokeCap(Paint.Cap.ROUND);
         c.drawArc(new RectF(cx - rr, cy - rr, cx + rr, cy + rr), -90, 3.6f * lvl, false, ring);
-        // a little Brick: body, screen, d-pad dot and two buttons
-        RectF body = new RectF(cx - 26, cy - 32, cx + 26, cy + 32);
-        c.drawRoundRect(body, 10, 10, Gfx.icon(Color.WHITE, 4f));
-        Gfx.pill(c, new RectF(cx - 17, cy - 23, cx + 17, cy + 1), 4, Color.WHITE);
-        dotPaint.setColor(Color.WHITE);
-        c.drawCircle(cx - 11, cy + 17, 4.5f, dotPaint); c.drawCircle(cx + 9, cy + 19, 3.5f, dotPaint); c.drawCircle(cx + 15, cy + 13, 3.5f, dotPaint);
+        drawBrick(c, cx, cy, 1f);
         if (charging) {
             android.graphics.Path bolt = new android.graphics.Path();
             float bx = cx + rr * 0.74f, by = cy - rr * 0.74f;
@@ -2479,6 +2489,14 @@ public class PodView extends View {
         c.drawText(lvl + "%", cx, r.bottom - 58, big);
         TextPaint s = Gfx.text(Gfx.MED, 20, 0x99ffffff); s.setTextAlign(Paint.Align.CENTER);
         c.drawText(charging ? podName + " · Charging" : podName, cx, r.bottom - 26, s);
+    }
+
+    /** A little Brick: body, screen, d-pad dot and two buttons (scale 1 = 52 x 64). */
+    void drawBrick(Canvas c, float cx, float cy, float k) {
+        c.drawRoundRect(new RectF(cx - 26 * k, cy - 32 * k, cx + 26 * k, cy + 32 * k), 10 * k, 10 * k, Gfx.icon(Color.WHITE, 4f * k));
+        Gfx.pill(c, new RectF(cx - 17 * k, cy - 23 * k, cx + 17 * k, cy + k), 4 * k, Color.WHITE);
+        dotPaint.setColor(Color.WHITE);
+        c.drawCircle(cx - 11 * k, cy + 17 * k, 4.5f * k, dotPaint); c.drawCircle(cx + 9 * k, cy + 19 * k, 3.5f * k, dotPaint); c.drawCircle(cx + 15 * k, cy + 13 * k, 3.5f * k, dotPaint);
     }
 
     long statAt = -999999, statFree = 0, statTotal = 1;
