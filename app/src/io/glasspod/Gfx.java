@@ -133,6 +133,9 @@ final class Gfx {
      * A Liquid Glass panel: the blurred backdrop shown through a rounded rect, a tint, a top sheen
      * and a bright specular rim that fades from the top-left.
      */
+    /** Liquid Glass strength, like iOS 27's slider: low = clear, high = tinted (set from SaranPod's Settings). */
+    static int TINT = 120;
+
     static void glass(Canvas c, RectF r, float rad, Bitmap blurred, RectF screen, boolean dark, float alpha) {
         int a = (int) (255 * alpha);
         shadow(c, r, rad, alpha);
@@ -140,9 +143,9 @@ final class Gfx {
         backdrop.setAlpha(a);
         c.drawRoundRect(r, rad, rad, backdrop);
         fill.setShader(null); fill.setStyle(Paint.Style.FILL);
-        fill.setColor(dark ? Color.argb((int) (120 * alpha), 22, 22, 26) : Color.argb((int) (120 * alpha), 255, 255, 255));
+        fill.setColor(dark ? Color.argb((int) (TINT * alpha), 22, 22, 26) : Color.argb((int) (TINT * alpha), 255, 255, 255));
         c.drawRoundRect(r, rad, rad, fill);
-        unit(sheen, r); fill.setShader(sheen); fill.setAlpha(a);
+        unit(sheen, r); fill.setShader(sheen); fill.setAlpha((int) (a * 0.55f));   // iOS 27: calmer highlights
         c.drawRoundRect(r, rad, rad, fill);
         fill.setShader(null);
         stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeWidth(2f);
@@ -430,23 +433,40 @@ final class Gfx {
     }
 
     /** iOS-style battery: rounded outline with fill and nub. */
+    static final float BAT_W = 50, BAT_H = 24;
+
+    /** iOS-style battery: the percentage sits inside the icon, cut out of the filled part. */
     static void battery(Canvas c, float x, float cy, int level, boolean charging, int color) {
-        float w = 40, h = 19;
-        Paint p = icon(color, 2f); p.setAlpha(110);
+        float w = BAT_W, h = BAT_H, r = 7.5f;
+        level = Math.max(0, Math.min(100, level));
         RectF o = new RectF(x, cy - h / 2, x + w, cy + h / 2);
-        c.drawRoundRect(o, 6, 6, p);
         Paint f = icon(color, 0); f.setStyle(Paint.Style.FILL);
-        f.setAlpha(110);
-        c.drawRoundRect(new RectF(x + w + 2, cy - 4, x + w + 5, cy + 4), 2, 2, f);
-        f.setColor(charging ? 0xff34c759 : (level <= 20 ? 0xffff3b30 : color));
-        c.drawRoundRect(new RectF(x + 3, cy - h / 2 + 3, x + 3 + (w - 6) * Math.max(4, level) / 100f, cy + h / 2 - 3), 3.5f, 3.5f, f);
-        if (charging) {   // iOS bolt, cut out with a dark outline so it reads on the green fill
-            float bx = x + w / 2, s = h * 0.62f;
+        f.setAlpha(90);
+        c.drawRoundRect(o, r, r, f);                                                      // empty part
+        c.drawRoundRect(new RectF(x + w + 2, cy - 4.5f, x + w + 5.5f, cy + 4.5f), 2, 2, f); // cap
+        int fillCol = charging ? 0xff34c759 : (level <= 20 ? 0xffff3b30 : color);
+        float fx = x + w * Math.max(6, level) / 100f;
+        c.save(); c.clipRect(x, o.top, fx, o.bottom);
+        f.setColor(fillCol); c.drawRoundRect(o, r, r, f);
+        c.restore();
+        // the number: dark where it sits on the fill, light on the empty part
+        TextPaint t = text(BOLD, level == 100 ? 14.5f : 16, 0);
+        t.setTextAlign(Paint.Align.CENTER);
+        String n = String.valueOf(level);
+        float ty = cy + 5.8f;
+        boolean lightFill = Color.luminance(fillCol) > 0.5f;
+        c.save(); c.clipRect(x, o.top, fx, o.bottom);
+        t.setColor(lightFill ? 0xff111114 : Color.WHITE); c.drawText(n, x + w / 2, ty, t);
+        c.restore();
+        c.save(); c.clipRect(fx, o.top, x + w, o.bottom);
+        t.setColor(color); c.drawText(n, x + w / 2, ty, t);
+        c.restore();
+        if (charging) {   // small bolt just left of the icon, like iOS
+            float bx = x - 11, s = h * 0.42f;
             Path z = new Path();
             z.moveTo(bx + s * 0.18f, cy - s); z.lineTo(bx - s * 0.42f, cy + s * 0.12f); z.lineTo(bx - s * 0.02f, cy + s * 0.12f);
             z.lineTo(bx - s * 0.18f, cy + s); z.lineTo(bx + s * 0.42f, cy - s * 0.12f); z.lineTo(bx + s * 0.02f, cy - s * 0.12f); z.close();
-            Paint o2 = icon(0xcc000000, 2.2f); o2.setStrokeJoin(Paint.Join.ROUND); c.drawPath(z, o2);
-            Paint b = icon(Color.WHITE, 0); b.setStyle(Paint.Style.FILL); c.drawPath(z, b);
+            Paint b = icon(color, 0); b.setStyle(Paint.Style.FILL); c.drawPath(z, b);
         }
     }
 
@@ -570,7 +590,7 @@ final class Gfx {
 
     /** Glass battery (level only; charging is said in words on the lock screen). */
     static void glassBattery(Canvas c, float x, float cy, int level, Bitmap blurred, RectF screen, boolean light) {
-        RectF b = new RectF(x - 2, cy - 12, x + 48, cy + 12);
+        RectF b = new RectF(x - 2, cy - 14, x + BAT_W + 8, cy + 14);
         glassShape(c, "b|" + x + "|" + cy + "|" + level, b, blurred, screen, light, (cv, dx, dy, col) -> battery(cv, x + dx, cy + dy, level, false, col));
     }
 }

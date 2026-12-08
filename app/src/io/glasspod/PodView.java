@@ -97,6 +97,8 @@ public class PodView extends View {
         npStyle = prefs.getInt("npStyle", 0); hintMode = prefs.getInt("hints", 0);
         helloOn = prefs.getBoolean("hello", true); lockOn = prefs.getBoolean("lock", true);
         podName = prefs.getString("name", "SaranPod");
+        glassLevel = Math.max(0, Math.min(GLASS.length - 1, prefs.getInt("glass", 2))); Gfx.TINT = GLASS_TINT[glassLevel];
+        lockClock = prefs.getInt("lockClock", 0);
         COLS = prefs.getInt("cols", 5); PER = COLS * ROWS;
         iconPack = prefs.getString("iconPack", DEFAULT_PACK);
         if (!helloOn) helloAt = 0;
@@ -786,6 +788,7 @@ public class PodView extends View {
         }
         if (screenId == LIB) {
             if (dy != 0) { lib.move(dy); return true; }
+            if (dx != 0 && lib.sideways(dx)) return true;
             if (ok || dx > 0) { lib.enter(); return true; }
             if (dx < 0) { back(); return true; }
             return false;
@@ -1258,16 +1261,13 @@ public class PodView extends View {
     }
 
     void drawStatus(Canvas c, int color, boolean withTime, float y) {
-        TextPaint t = Gfx.text(Gfx.SEMI, 24, color);
-        if (withTime) c.drawText(timeStr, NP_M, y, t);
+        TextPaint t = Gfx.text(Gfx.BOLD, 30, color);
+        if (withTime) c.drawText(timeStr, NP_M, y + 2, t);
         if (battery >= 0) {
-            TextPaint s = Gfx.text(Gfx.SEMI, 20, color);
-            String pct = battery + "%";
-            float bx = DW - NP_M - 45;
-            c.drawText(pct, bx - 10 - s.measureText(pct), y, s);
-            drawWifi(c, bx - 10 - s.measureText(pct) - 24, y - 8, color);
-            Gfx.battery(c, bx, y - 8, battery, charging, color);
-        }
+            float bx = DW - NP_M - Gfx.BAT_W - 6;
+            drawWifi(c, bx - (charging ? 40 : 26), y - 9, color);
+            Gfx.battery(c, bx, y - 9, battery, charging, color);
+        } else drawWifi(c, DW - NP_M - 12, y - 9, color);
     }
 
     // HOME --------------------------------------------------------------
@@ -1282,9 +1282,10 @@ public class PodView extends View {
         // panel header like the reference: name left, play state + battery right
         TextPaint h = Gfx.text(Gfx.SEMI, 22, dim);
         c.drawText(Gfx.fit(podName, h, panel.width() - 72), panel.left + 36, 82, h);
-        if (playing()) Gfx.play(c, panel.right - 130, 74, 18, fg);
-        drawWifi(c, panel.right - 102, 74, fg);
-        if (battery >= 0) Gfx.battery(c, panel.right - 80, 74, battery, charging, fg);
+        float hb = panel.right - 36 - Gfx.BAT_W - 6, hw = hb - (charging ? 40 : 26);
+        if (playing()) Gfx.play(c, hw - 30, 74, 18, fg);
+        drawWifi(c, hw, 74, fg);
+        if (battery >= 0) Gfx.battery(c, panel.right - 36 - Gfx.BAT_W - 6, 74, battery, charging, fg);
 
         float top = 112, row = 76;
         boolean inDock = menuSel == menuId.length;
@@ -1428,18 +1429,19 @@ public class PodView extends View {
         TextPaint d = Gfx.text(Gfx.SEMI, glass ? 34 : 28, 0xddffffff); d.setTextAlign(Paint.Align.CENTER);
         if (glass) Gfx.glassText(c, dateStr, DW / 2, 112, d, bgBlur(), screen, false); else c.drawText(dateStr, DW / 2, 110, d);
         if (glass && battery >= 0) {
-            TextPaint s = Gfx.text(Gfx.SEMI, 22, Color.WHITE);
-            float bx = DW - NP_M - 45;
-            Gfx.glassText(c, battery + "%", bx - 10, 52, alignRight(s), bgBlur(), screen, false);
-            if (wifiOn && !ipLabel.isEmpty()) Gfx.glassGlyph(c, "wifi", bx - 10 - s.measureText(battery + "%") - 24, 43, 26, bgBlur(), screen, false);
-            Gfx.glassBattery(c, bx, 44, battery, bgBlur(), screen, false);
+            float bx = DW - NP_M - Gfx.BAT_W - 6;
+            if (wifiOn && !ipLabel.isEmpty()) Gfx.glassGlyph(c, "wifi", bx - 26, 43, 26, bgBlur(), screen, false);
+            Gfx.glassBattery(c, bx, 43, battery, bgBlur(), screen, false);
         } else drawStatus(c, Color.WHITE, false, 52);
         if (charging) {
             TextPaint ch = Gfx.text(Gfx.SEMI, 24, notCharging ? 0xffff9f0a : 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
             c.drawText((notCharging ? "Plugged In · Not Charging · " : "Charging · ") + battery + "%", DW / 2, 360, ch);
         }
-        TextPaint tp = Gfx.text(Gfx.BOLD, glass ? 190 : 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
-        if (glass) Gfx.glassText(c, timeStr, DW / 2, 295, tp, bgBlur(), screen, false); else c.drawText(timeStr, DW / 2, 285, tp);
+        // iOS 27 compact clock option: a smaller time leaves more of the wallpaper showing
+        boolean small = lockClock == 1;
+        TextPaint tp = Gfx.text(Gfx.BOLD, small ? 104 : glass ? 190 : 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
+        float ty = small ? 220 : glass ? 295 : 285;
+        if (glass) Gfx.glassText(c, timeStr, DW / 2, ty, tp, bgBlur(), screen, false); else c.drawText(timeStr, DW / 2, ty, tp);
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
         RectF w = new RectF(DW / 2 - 300, 470, DW / 2 + 300, 610);
         Gfx.glass(c, w, 40, bgBlur(), screen, true, 1f);
@@ -1984,7 +1986,10 @@ public class PodView extends View {
 
     // SARAN POD SETTINGS ----------------------------------------------------
 
-    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Wallpaper", "Icon pack", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Name", "Android Settings"};
+    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Wallpaper", "Icon pack", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Glass", "Lock clock", "Name", "Android Settings"};
+    static final String[] GLASS = {"Clear", "Light", "Balanced", "Frosted", "Tinted"};
+    static final int[] GLASS_TINT = {45, 85, 120, 165, 210};
+    int glassLevel = 2, lockClock, setTop;
 
     String settingValue(int i) {
         switch (i) {
@@ -1996,7 +2001,9 @@ public class PodView extends View {
             case 5: return helloOn ? "On" : "Off";
             case 6: return lockOn ? "On" : "Off";
             case 7: return COLS + "";
-            case 8: return podName;
+            case 8: return GLASS[glassLevel];
+            case 9: return lockClock == 0 ? "Large" : "Compact";
+            case 10: return podName;
             default: return "";
         }
     }
@@ -2012,8 +2019,12 @@ public class PodView extends View {
             case 5: helloOn = !helloOn; e.putBoolean("hello", helloOn); break;
             case 6: lockOn = !lockOn; e.putBoolean("lock", lockOn); break;
             case 7: COLS = COLS == 5 ? 4 : 5; PER = COLS * ROWS; appSel = 0; appAnim = 0; e.putInt("cols", COLS); break;
-            case 8: askName(); break;
-            case 9: openSettings(); break;
+            case 8: glassLevel = Math.max(0, Math.min(GLASS.length - 1, glassLevel + (d > 0 ? 1 : -1)));
+                if (d > 0 && glassLevel == GLASS.length - 1 && Gfx.TINT == GLASS_TINT[glassLevel]) glassLevel = 0;   // A cycles round
+                Gfx.TINT = GLASS_TINT[glassLevel]; e.putInt("glass", glassLevel); break;
+            case 9: lockClock = 1 - lockClock; e.putInt("lockClock", lockClock); break;
+            case 10: askName(); break;
+            case 11: openSettings(); break;
         }
         e.apply();
     }
@@ -2027,11 +2038,15 @@ public class PodView extends View {
         TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
         c.drawText(podName, NP_M, 156, sub);
         float top = 176, row = 56;
-        RectF card = new RectF(UI_EDGE, top - 12, DW - UI_EDGE, top + SETTINGS.length * row + 12);
+        final int vis = 10;   // rows that fit; the list scrolls past that
+        if (setSel < setTop) setTop = setSel;
+        if (setSel >= setTop + vis) setTop = setSel - vis + 1;
+        setTop = Math.max(0, Math.min(SETTINGS.length - vis, setTop));
+        RectF card = new RectF(UI_EDGE, top - 12, DW - UI_EDGE, top + Math.min(vis, SETTINGS.length) * row + 12);
         Gfx.glass(c, card, UI_R, bgBlur(), screen, dark, 1f);
         TextPaint lab = Gfx.text(Gfx.SEMI, 25, fg), val = Gfx.text(Gfx.MED, 23, dim);
-        for (int i = 0; i < SETTINGS.length; i++) {
-            float y = top + i * row;
+        for (int i = setTop; i < Math.min(SETTINGS.length, setTop + vis); i++) {
+            float y = top + (i - setTop) * row;
             if (i == setSel) Gfx.pill(c, new RectF(card.left + 12, y + 2, card.right - 12, y + row - 2), (row - 4) / 2f, dark ? 0x2effffff : 0xd9ffffff);
             c.drawText(SETTINGS[i], card.left + 40, y + row / 2 + 9, lab);
             String v = settingValue(i);
@@ -2041,7 +2056,7 @@ public class PodView extends View {
             c.drawText(v, vx, y + row / 2 + 8, val);
             Paint ch = Gfx.icon(dim, 3f);
             c.drawLine(vx + 18, y + row / 2 - 8, vx + 26, y + row / 2, ch); c.drawLine(vx + 26, y + row / 2, vx + 18, y + row / 2 + 8, ch);
-            if (i < SETTINGS.length - 1 && i != setSel && i + 1 != setSel) {
+            if (i < setTop + vis - 1 && i < SETTINGS.length - 1 && i != setSel && i + 1 != setSel) {
                 dotPaint.setColor(dark ? 0x1fffffff : 0x1f000000);
                 c.drawRect(card.left + 40, y + row - 1, card.right - 40, y + row, dotPaint);
             }

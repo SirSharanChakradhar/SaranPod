@@ -51,6 +51,15 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
   media browser service (the one Android Auto uses) and asks Symfonium to play in the background.
   Picking a song inside an album or playlist plays the whole list from that song. ▲▼ choose,
   A / ▶ open, B / ◀ back, L1/R1 page. "Open Symfonium" is the last row.
+  Album covers come from the same Navidrome/Subsonic server Symfonium uses (cover ids and the login
+  are read from Symfonium's database with root; the login stays in memory). Albums and playlists open
+  as iOS 27-style pages: cover beside the title, big Play and Shuffle buttons (◀ ▶ between them).
+  Favourite Songs keeps playing through the list (SaranPod keeps that queue itself).
+- **iOS 27 touches**: Glass setting (Clear → Tinted, like iOS 27's Liquid Glass slider), compact
+  lock clock option, calmer glass highlights, battery percentage inside the battery icon.
+- **Slide switch** (next to the power button): slide to lock (screen off), slide back to wake and
+  unlock. TrimUI's `trimui_inputd` reports it as SW_TABLET_MODE on its virtual controller; SaranPod
+  reads it with root and keeps the CPU awake for up to an hour while locked so it can still wake.
 - **Settings** (SaranPod's own): Now Playing style, appearance, wallpaper, icon pack (any ADW/Nova-style
   pack, or the apps' own icons), button hints (fade/always/off), hello, lock screen, apps per row,
   Android Settings.

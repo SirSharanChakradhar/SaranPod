@@ -44,7 +44,8 @@ final class Lib {
     MediaBrowser mb;
     boolean connecting;
 
-    Lib(PodView v) { this.v = v; }
+    final Covers covers;
+    Lib(PodView v) { this.v = v; covers = new Covers(v); }
 
     // ---------------------------------------------------------------- the top menu (fixed, so it shows instantly)
 
@@ -118,6 +119,7 @@ final class Lib {
                     l.add(new Item(id, title.isEmpty() ? "Unknown" : title, s == null ? null : s.toString(), k.isBrowsable(), k.isPlayable(), glyph));
                 }
                 cache.put(parentId, l);
+                covers.lookup(l);
                 for (Node m : stack) if (m.id.equals(parentId)) { m.items = l; m.loading = false; m.error = null; if (m.sel >= l.size()) m.sel = 0; }
                 try { mb.unsubscribe(parentId); } catch (Throwable ignored) {}
                 v.invalidate();
@@ -133,18 +135,43 @@ final class Lib {
 
     // ---------------------------------------------------------------- keys
 
+    /** Albums and playlists start with "Play" and "Shuffle": shown side by side as two big buttons (iOS 27 style). */
+    static boolean pair(Node n) {
+        return n.items != null && n.items.size() >= 2 && "Play".equals(n.items.get(0).title) && "Shuffle".equals(n.items.get(1).title)
+                && !n.items.get(0).dir && !n.items.get(1).dir;
+    }
+    static int vrow(Node n, int i) { return pair(n) ? Math.max(0, i - 1) : i; }
+    static int vrows(Node n) { return n.items == null ? 0 : pair(n) ? n.items.size() - 1 : n.items.size(); }
+
     void move(int d) {
         Node n = top();
         if (n.items == null || n.items.isEmpty()) return;
-        int s = n.sel + d, size = n.items.size();
-        n.sel = s < 0 ? size - 1 : s >= size ? 0 : s;     // wraps like the iPod click wheel
+        int size = n.items.size();
+        if (pair(n)) {
+            int r = vrow(n, n.sel) + d, rows = vrows(n);
+            r = r < 0 ? rows - 1 : r >= rows ? 0 : r;
+            n.sel = r == 0 ? 0 : r + 1;
+        } else {
+            int s = n.sel + d;
+            n.sel = s < 0 ? size - 1 : s >= size ? 0 : s;     // wraps like the iPod click wheel
+        }
         v.invalidate();
+    }
+
+    /** LEFT / RIGHT between Play and Shuffle. Returns false when it isn't on them (LEFT then goes back). */
+    boolean sideways(int dx) {
+        Node n = top();
+        if (!pair(n) || n.sel > 1) return false;
+        if (dx > 0 && n.sel == 0) { n.sel = 1; v.invalidate(); return true; }
+        if (dx < 0 && n.sel == 1) { n.sel = 0; v.invalidate(); return true; }
+        return dx > 0 && n.sel == 1;   // RIGHT on Shuffle: stay
     }
 
     void page(int d) {
         Node n = top();
         if (n.items == null || n.items.isEmpty()) return;
-        n.sel = Math.max(0, Math.min(n.items.size() - 1, n.sel + d * ROWS));
+        int r = Math.max(0, Math.min(vrows(n) - 1, vrow(n, n.sel) + d * ROWS));
+        n.sel = pair(n) && r > 0 ? r + 1 : r;
         v.invalidate();
     }
 
@@ -309,12 +336,18 @@ final class Lib {
         int fg = dark ? Color.WHITE : 0xff111114, dim = dark ? 0x99ffffff : 0x8a111114;
         v.drawStatus(c, fg, true, 52);
         Node n = top();
+        // header: the album / playlist / artist picture beside its name (iOS 27 album and artist pages)
+        Bitmap hc = stack.size() > 1 ? covers.get(n.id) : null;
+        float hx = PodView.NP_M;
+        if (hc != null) { Gfx.round(c, hc, new RectF(hx, 72, hx + 86, 158), 14, 255); hx += 106; }
         TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
-        c.drawText(Gfx.fit(n.title, h, PodView.DW - 2 * PodView.NP_M), PodView.NP_M, 124, h);
+        c.drawText(Gfx.fit(n.title, h, PodView.DW - PodView.NP_M - hx), hx, 124, h);
         TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
         String crumb = stack.size() > 1 ? "‹ " + stack.get(stack.size() - 2).title : "Symfonium library";
-        if (n.items != null && stack.size() > 1) crumb += "   ·   " + n.items.size() + (n.items.size() == 1 ? " item" : " items");
-        c.drawText(Gfx.fit(crumb, sub, PodView.DW - 2 * PodView.NP_M), PodView.NP_M, 156, sub);
+        int count = 0;
+        if (n.items != null) { if (pair(n)) { for (Item o : n.items) if (o.id.startsWith("song/")) count++; } else count = n.items.size(); }
+        if (n.items != null && stack.size() > 1) crumb += "   ·   " + count + (pair(n) ? (count == 1 ? " song" : " songs") : (count == 1 ? " item" : " items"));
+        c.drawText(Gfx.fit(crumb, sub, PodView.DW - PodView.NP_M - hx), hx, 156, sub);
 
         RectF card = new RectF(PodView.UI_EDGE, TOP - 8, PodView.DW - PodView.UI_EDGE, TOP + ROWS * ROW + 8);
         Gfx.glass(c, card, PodView.UI_R, v.bgBlur(), v.screen, dark, 1f);
@@ -326,7 +359,8 @@ final class Lib {
             return;
         }
         // keep the selection in view, scrolling smoothly
-        float target = Math.max(0, Math.min(n.items.size() - ROWS, n.sel - ROWS / 2));
+        int rows = vrows(n);
+        float target = Math.max(0, Math.min(rows - ROWS, vrow(n, n.sel) - ROWS / 2));
         if (n.scroll < 0) n.scroll = target;
         else if (Math.abs(n.scroll - target) > 0.01f) { n.scroll += (target - n.scroll) * 0.3f; v.postInvalidateOnAnimation(); }
         else n.scroll = target;
@@ -334,10 +368,27 @@ final class Lib {
         TextPaint lab = Gfx.text(Gfx.SEMI, 29, fg), lab2 = Gfx.text(Gfx.SEMI, 26, fg), s2 = Gfx.text(Gfx.MED, 21, dim);
         float textX = card.left + 92, textW = card.right - 70 - textX;
         c.save(); c.clipRect(card.left, card.top + 4, card.right, card.bottom - 4);
-        int first = Math.max(0, (int) Math.floor(n.scroll)), last = Math.min(n.items.size() - 1, first + ROWS);
-        for (int i = first; i <= last; i++) {
+        boolean pr = pair(n);
+        int first = Math.max(0, (int) Math.floor(n.scroll)), last = Math.min(rows - 1, first + ROWS);
+        if (pr && first == 0) {   // Play | Shuffle as two big buttons
+            float y = TOP - n.scroll * ROW, gap = 12, bw = (card.width() - 24 - gap) / 2;
+            for (int k = 0; k < 2; k++) {
+                RectF b = new RectF(card.left + 12 + k * (bw + gap), y + 6, card.left + 12 + k * (bw + gap) + bw, y + ROW - 6);
+                boolean on = n.sel == k;
+                if (on && !dark) Gfx.shadow(c, b, b.height() / 2, 1f);
+                Gfx.pill(c, b, b.height() / 2, on ? (dark ? 0xf2ffffff : 0xff111114) : (dark ? 0x24ffffff : 0x14000000));
+                int col = on ? (dark ? 0xff111114 : Color.WHITE) : fg;
+                TextPaint bl = Gfx.text(Gfx.BOLD, 27, col);
+                String word = k == 0 ? "Play" : "Shuffle";
+                float tw = bl.measureText(word), gx = b.centerX() - (tw + 40) / 2;
+                if (k == 0) Gfx.play(c, gx + 12, b.centerY(), 24, col); else Gfx.glyph(c, "shuffle", gx + 12, b.centerY(), 28, col);
+                c.drawText(word, gx + 40, b.centerY() + 10, bl);
+            }
+        }
+        for (int vr = Math.max(first, pr ? 1 : 0); vr <= last; vr++) {
+            int i = pr ? vr + 1 : vr;
             Item it = n.items.get(i);
-            float y = TOP + (i - n.scroll) * ROW, cy = y + ROW / 2;
+            float y = TOP + (vr - n.scroll) * ROW, cy = y + ROW / 2;
             boolean sel = i == n.sel;
             if (sel) {
                 RectF r = new RectF(card.left + 12, y + 4, card.right - 12, y + ROW - 4);
@@ -345,12 +396,14 @@ final class Lib {
                 Gfx.pill(c, r, (ROW - 8) / 2f, dark ? 0x2effffff : 0xf2ffffff);
             }
             // icon: a glyph, or the letter for A-Z index folders
-            float ix = card.left + 50;
+            float ix = card.left + 50; Bitmap cov;
             boolean letter = it.dir && it.glyph == null && (it.title.length() == 1 || it.title.equals("123"));
             if (letter) {
                 Gfx.pill(c, new RectF(ix - 24, cy - 24, ix + 24, cy + 24), 24, dark ? 0x26ffffff : 0x1a000000);
                 TextPaint lp = Gfx.text(Gfx.BOLD, it.title.length() > 1 ? 17 : 24, fg); lp.setTextAlign(Paint.Align.CENTER);
                 c.drawText(it.title, ix, cy + (it.title.length() > 1 ? 6 : 9), lp);
+            } else if ((cov = covers.get(it.id)) != null) {
+                Gfx.round(c, cov, new RectF(ix - 29, cy - 29, ix + 29, cy + 29), 10, 255);
             } else if ("#play".equals(it.glyph)) Gfx.play(c, ix + 2, cy, 26, fg);
             else if (it.glyph != null) Gfx.glyph(c, it.glyph, ix, cy, 30, fg);
             else Gfx.glyph(c, it.dir ? "now" : "music", ix, cy, 28, dim);
@@ -365,16 +418,16 @@ final class Lib {
                 float chx = card.right - 46;
                 c.drawLine(chx - 4, cy - 9, chx + 4, cy, ch); c.drawLine(chx + 4, cy, chx - 4, cy + 9, ch);
             }
-            if (!sel && i + 1 != n.sel && i < n.items.size() - 1) {
+            if (!sel && i + 1 != n.sel && i < n.items.size() - 1 && !(pr && i == 1)) {
                 v.dotPaint.setColor(dark ? 0x1fffffff : 0x1f000000);
                 c.drawRect(textX, y + ROW - 1, card.right - 40, y + ROW, v.dotPaint);
             }
         }
         c.restore();
         // scroll bar for long lists
-        if (n.items.size() > ROWS) {
-            float tr = card.height() - 48, th = Math.max(40, tr * ROWS / n.items.size());
-            float ty = card.top + 24 + (tr - th) * (n.scroll / Math.max(1, n.items.size() - ROWS));
+        if (rows > ROWS) {
+            float tr = card.height() - 48, th = Math.max(40, tr * ROWS / rows);
+            float ty = card.top + 24 + (tr - th) * (n.scroll / Math.max(1, rows - ROWS));
             Gfx.pill(c, new RectF(card.right - 14, ty, card.right - 9, ty + th), 3, dark ? 0x66ffffff : 0x55000000);
         }
     }
