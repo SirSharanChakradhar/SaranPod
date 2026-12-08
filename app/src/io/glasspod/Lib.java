@@ -174,27 +174,37 @@ final class Lib {
 
     // ---------------------------------------------------------------- playing
 
-    String pendingSongId, pendingTitle; int pendingIndex = -1; long pendingUntil;
+    String pendingSongId, pendingTitle, oldQueueSig; int pendingIndex = -1, pendingCount; long pendingUntil;
+
+    static String queueSig(List<MediaSession.QueueItem> q) {
+        if (q == null || q.isEmpty()) return "0";
+        StringBuilder b = new StringBuilder().append(q.size());
+        for (int i = 0; i < Math.min(3, q.size()); i++) b.append('|').append(q.get(i).getDescription().getTitle());
+        return b.toString();
+    }
 
     /**
      * A song picked inside an album or playlist plays the whole list from that song (like an iPod):
-     * play the list's "Play" entry, then jump to the song in Symfonium's queue.
+     * play the list's "Play" entry, wait until Symfonium has swapped in that list as its queue,
+     * then jump to the song in it.
      */
     void play(Item it, Node n) {
         if (mb == null || !mb.isConnected()) { connect(); v.toastMsg("Connecting to Symfonium…"); return; }
-        MediaSession.Token tok = mb.getSessionToken();
-        MediaController mc = new MediaController(v.ctx, tok);
-        Item container = null; int index = 0;
+        MediaController mc = new MediaController(v.ctx, mb.getSessionToken());
+        Item container = null; int index = 0, count = 0;
         if (it.id.startsWith("song/") && n.items != null) {
             for (Item o : n.items) if (o.playable && !o.dir && "Play".equals(o.title) && !o.id.startsWith("song/")) { container = o; break; }
-            for (Item o : n.items) { if (o == it) break; if (o.id.startsWith("song/")) index++; }
+            boolean before = true;
+            for (Item o : n.items) { if (o == it) before = false; if (o.id.startsWith("song/")) { count++; if (before) index++; } }
         }
-        if (container != null) {
+        if (container != null && index > 0) {
+            oldQueueSig = queueSig(mc.getQueue());
             mc.getTransportControls().playFromMediaId(container.id, null);
-            pendingSongId = it.id; pendingTitle = it.title; pendingIndex = index; pendingUntil = SystemClock.uptimeMillis() + 8000;
-            ui.postDelayed(() -> jumpInQueue(mc), 400);
+            pendingSongId = it.id; pendingTitle = it.title; pendingIndex = index; pendingCount = count;
+            pendingUntil = SystemClock.uptimeMillis() + 15000;
+            ui.postDelayed(() -> jumpInQueue(mc), 300);
         } else {
-            mc.getTransportControls().playFromMediaId(it.id, null);
+            mc.getTransportControls().playFromMediaId(container != null ? container.id : it.id, null);
         }
         v.go(PodView.NOW);
         v.backToLib = true;
@@ -203,19 +213,23 @@ final class Lib {
     void jumpInQueue(MediaController mc) {
         if (pendingIndex < 0) return;
         List<MediaSession.QueueItem> q = mc.getQueue();
-        if (q != null && q.size() > pendingIndex) {
+        boolean fresh = q != null && !q.isEmpty() && (!queueSig(q).equals(oldQueueSig) || q.size() == pendingCount);
+        if (fresh) {
             MediaSession.QueueItem hit = null;
-            for (MediaSession.QueueItem qi : q) {
+            for (MediaSession.QueueItem qi : q) {   // by id or title, searching from the expected spot
                 CharSequence t = qi.getDescription().getTitle();
                 if (pendingSongId.equals(qi.getDescription().getMediaId()) || (t != null && t.toString().trim().equals(pendingTitle))) { hit = qi; break; }
             }
-            if (hit == null) hit = q.get(pendingIndex);
-            if (pendingIndex > 0 || hit != q.get(0)) mc.getTransportControls().skipToQueueItem(hit.getQueueId());
-            pendingIndex = -1;
-            return;
+            if (hit == null && q.size() == pendingCount && pendingIndex < q.size()) hit = q.get(pendingIndex);
+            if (hit != null) {
+                mc.getTransportControls().skipToQueueItem(hit.getQueueId());
+                android.util.Log.i("PodLib", "jumped to " + hit.getDescription().getTitle() + " in queue of " + q.size());
+                pendingIndex = -1;
+                return;
+            }
         }
         if (SystemClock.uptimeMillis() < pendingUntil) ui.postDelayed(() -> jumpInQueue(mc), 300);
-        else pendingIndex = -1;
+        else { android.util.Log.i("PodLib", "gave up: queue " + queueSig(q)); pendingIndex = -1; }
     }
 
     // ---------------------------------------------------------------- drawing (same sizes as Home and Settings)
