@@ -1104,6 +1104,19 @@ public class PodView extends View {
     }
 
     /** Apple-Music-style quality pill. align: 0 starts at x, 1 centred on x, 2 ends at x. Returns its width. */
+    /** Home's song block: the same place and sizes whether playing or paused (pill, title, artist). */
+    void homeSong(Canvas c, String title, boolean paused) {
+        c.drawRect(HOME_PANEL_R, 420, DW, DH, bottomShade);
+        TextPaint tt = Gfx.text(Gfx.BOLD, 38, Color.WHITE); tt.setTextAlign(Paint.Align.RIGHT);
+        tt.setShadowLayer(12, 0, 2, 0x66000000);
+        TextPaint aa = Gfx.text(Gfx.SEMI, 26, 0xddffffff); aa.setTextAlign(Paint.Align.RIGHT);
+        aa.setShadowLayer(10, 0, 2, 0x66000000);
+        drawBadge(c, DW - NP_M, 518, 2, 1f);
+        c.drawText(Gfx.fit(title, tt, 520), DW - NP_M, 570, tt);
+        String a = artist();
+        c.drawText(Gfx.fit(paused ? (a == null || a.isEmpty() ? "Paused" : "Paused · " + a) : a, aa, 520), DW - NP_M, 606, aa);
+    }
+
     float drawBadge(Canvas c, float x, float cy, int align, float scale) { return drawBadge(c, x, cy, align, scale, 1e9f); }
 
     /** As above; if it would be wider than maxW the detail ("24-bit · 44.1 kHz") is dropped. */
@@ -1326,22 +1339,9 @@ public class PodView extends View {
             TextPaint dd = Gfx.text(Gfx.BOLD, 34, rf);
             dd.setTextAlign(Paint.Align.CENTER);
             Gfx.glassText(c, dateStr, HOME_RC, 436, dd, bgBlur(), screen, !onDark);
-            if (art != null && title != null) {
-                c.drawRect(HOME_PANEL_R, 420, DW, DH, bottomShade);
-                TextPaint tt = Gfx.text(Gfx.SEMI, 28, 0xeeffffff); tt.setTextAlign(Paint.Align.RIGHT);
-                tt.setShadowLayer(10, 0, 2, 0x66000000);
-                c.drawText(Gfx.fit("Paused · " + title, tt, 520), DW - NP_M, 520, tt);
-                drawBadge(c, DW - NP_M, 562, 2, 1f);
-            }
+            if (art != null && title != null) homeSong(c, title, true);
         } else {
-            c.drawRect(HOME_PANEL_R, 420, DW, DH, bottomShade);
-            TextPaint tt = Gfx.text(Gfx.BOLD, 38, Color.WHITE); tt.setTextAlign(Paint.Align.RIGHT);
-            tt.setShadowLayer(12, 0, 2, 0x66000000);
-            TextPaint aa = Gfx.text(Gfx.SEMI, 26, 0xddffffff); aa.setTextAlign(Paint.Align.RIGHT);
-            aa.setShadowLayer(10, 0, 2, 0x66000000);
-            drawBadge(c, DW - NP_M, 518, 2, 1f);
-            c.drawText(Gfx.fit(title, tt, 520), DW - NP_M, 570, tt);
-            c.drawText(Gfx.fit(artist(), aa, 520), DW - NP_M, 606, aa);
+            homeSong(c, title, false);
             TextPaint clk = Gfx.text(Gfx.SEMI, 24, Color.WHITE); clk.setTextAlign(Paint.Align.RIGHT);
             clk.setShadowLayer(10, 0, 2, 0x66000000);
             c.drawText(timeStr, DW - 48, 110, clk);

@@ -36,6 +36,15 @@ public class MainActivity extends Activity {
      * "Xbox Wireless Controller" (1 = slid to lock, 0 = back). Android ignores that switch, so
      * SaranPod reads it as root: lock turns the screen off and locks, unlock wakes straight back.
      */
+    /** One root shell kept open, so a command runs at once instead of starting su each time. */
+    private static Process rootSh; private static java.io.OutputStream rootIn;
+    static synchronized void rootCmd(String cmd) {
+        try {
+            if (rootSh == null || !rootSh.isAlive()) { rootSh = new ProcessBuilder("su").redirectErrorStream(true).start(); rootIn = rootSh.getOutputStream(); }
+            rootIn.write((cmd + "\n").getBytes()); rootIn.flush();
+        } catch (Throwable t) { rootSh = null; Root.run(cmd, false); }
+    }
+
     private static Thread switchThread;
     private static android.os.PowerManager.WakeLock switchHold, screenWake;
     private void watchSwitch() {
@@ -65,10 +74,11 @@ public class MainActivity extends Activity {
                             android.util.Log.i("PodSwitch", locked ? "switch: lock" : "switch: unlock");
                             // keep the CPU awake while switch-locked so sliding back can still wake it (deep sleep
                             // freezes trimui_inputd); capped at an hour so a forgotten Brick still sleeps
+                            if (locked) rootCmd("cmd input keyevent SLEEP");   // first, before anything else
                             if (!locked) screenWake.acquire(3000);   // turn the screen on right away (an `input` command takes seconds)
                             if (locked) switchHold.acquire(60 * 60 * 1000L); else if (switchHold.isHeld()) switchHold.release();
                             runOnUiThread(() -> { if (pod != null) { if (locked) pod.switchLock(); else pod.switchUnlock(); } });
-                            if (locked) Root.run("input keyevent SLEEP", false);
+
                         }
                     }
                 } catch (Throwable t) { android.util.Log.w("PodSwitch", "switch watcher error", t); }
@@ -77,6 +87,7 @@ public class MainActivity extends Activity {
         }, "switch");
         switchThread.setDaemon(true);
         switchThread.start();
+        new Thread(() -> rootCmd("true"), "root-warm").start();   // open the root shell ahead of time
     }
 
     @Override protected void onDestroy() { try { unregisterReceiver(screenOn); } catch (Exception ignored) {} super.onDestroy(); }
