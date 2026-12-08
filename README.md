@@ -10,8 +10,6 @@ Android's media sessions.
 
 ## Screenshots
 
-### v2: iOS 27 redesign (8 Dec 2026)
-
 ![Now Playing, iOS 27 style](screenshots/v2/now-playing-ios27.jpg)
 
 | Home | Lock screen |
@@ -31,22 +29,6 @@ Android's media sessions.
 | ![Settings choices](screenshots/v2/settings.jpg) | ![Settings switch](screenshots/v2/settings-switch.jpg) |
 | **Home (Light appearance)** | **Apps (Light appearance)** |
 | ![Home in light appearance](screenshots/v2/home-light.jpg) | ![Apps in light appearance](screenshots/v2/apps-light.jpg) |
-
-### v1: first design (7 Dec 2026)
-
-The original look, before the iOS 27 redesign.
-
-| Home | Lock screen |
-|---|---|
-| ![v1 Home](screenshots/v1/home.jpg) | ![v1 Lock screen](screenshots/v1/lock.jpg) |
-| **Now Playing (Full screen)** | **Now Playing (Classic)** |
-| ![v1 Now Playing full screen](screenshots/v1/now-playing-full.jpg) | ![v1 Now Playing classic](screenshots/v1/now-playing-classic.jpg) |
-| **Now Playing (Lyrics)** | **Apps** |
-| ![v1 Now Playing lyrics](screenshots/v1/now-playing-lyrics.jpg) | ![v1 Apps](screenshots/v1/apps.jpg) |
-| **Control Centre** | **Widgets** |
-| ![v1 Control Centre](screenshots/v1/control-centre.jpg) | ![v1 Widgets](screenshots/v1/widgets.jpg) |
-| **Settings** | |
-| ![v1 Settings](screenshots/v1/settings.jpg) | |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
