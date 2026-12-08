@@ -23,6 +23,8 @@ Android's media sessions.
 | ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
 | **Widgets** | **Settings** |
 | ![Widgets](screenshots/widgets.jpg) | ![Settings](screenshots/settings.jpg) |
+| **Home (Light appearance)** | **Apps (Light appearance)** |
+| ![Home in light appearance](screenshots/home-light.jpg) | ![Apps in light appearance](screenshots/apps-light.jpg) |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
@@ -34,6 +36,11 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
   extra-large Music widget (cover, song, quality, progress, controls, output) in the middle, and the
   time, Dock and battery in a rail down the right edge like the unfolded iPhone Duo. ▼ from the last
   menu row enters the Dock, ▲▼ move in it, ◀ goes back.
+- **Apps** (iOS 27): icon grid with small shadowed labels, page dots in a glass capsule, and a floating
+  capsule mini player with back / play / forward.
+- **Control Centre** (iOS 27): round glass toggles, a square media module (cover, song, progress,
+  controls, output), Sleep Timer and Wi-Fi as wide controls, full-capsule brightness and volume sliders,
+  a Batteries-style ring, and storage.
 - **Hello / Lock**: "hello" in English, Telugu, Tamil, Hindi, French, Spanish on a cold start; lock screen
   (iOS 27 style: Liquid Glass clock, full album art without cropping, glass media player) after the
   screen has been off for 5 s. A unlocks.

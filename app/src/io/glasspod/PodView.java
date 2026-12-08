@@ -577,9 +577,10 @@ public class PodView extends View {
         tiles.add(new Tile("bt", L1 - gx - d, T0 + gy, L1 - gx, T0 + gy + d));
         tiles.add(new Tile("theme", L0 + gx, T1 - gy - d, L0 + gx + d, T1 - gy));
         tiles.add(new Tile("lock", L1 - gx - d, T1 - gy - d, L1 - gx, T1 - gy));
-        tiles.add(new Tile("media", R0, T0, R1, T0 + MH));
-        tiles.add(new Tile("timer", R0, T0 + MH + G, RM - G / 2, T1));
-        tiles.add(new Tile("net", RM + G / 2, T0 + MH + G, R1, T1));
+        float TM = T0 + (T1 - T0 - G) / 2;   // iOS 27: square media module, two wide controls stacked beside it
+        tiles.add(new Tile("media", R0, T0, RM - G / 2, T1));
+        tiles.add(new Tile("timer", RM + G / 2, T0, R1, TM));
+        tiles.add(new Tile("net", RM + G / 2, TM + G, R1, T1));
         tiles.add(new Tile("bright", L0, B0, (L0 + L1) / 2 - G / 2, B1));
         tiles.add(new Tile("vol", (L0 + L1) / 2 + G / 2, B0, L1, B1));
         tiles.add(new Tile("battery", R0, B0, RM - G / 2, B1));
@@ -2193,8 +2194,9 @@ public class PodView extends View {
         float pageTarget = appSel / PER;
         float gl = NP_M, gt = UI_TOP, cw = (DW - 2 * gl) / COLS, ch = 172, isz = 112;
         int pages = Math.max(1, (apps.size() + PER - 1) / PER);
-        TextPaint lab = Gfx.text(Gfx.MED, 21, fg); lab.setTextAlign(Paint.Align.CENTER);
-        TextPaint labSel = Gfx.text(Gfx.SEMI, 21, fg); labSel.setTextAlign(Paint.Align.CENTER);
+        TextPaint lab = Gfx.text(Gfx.MED, 19, fg); lab.setTextAlign(Paint.Align.CENTER);
+        TextPaint labSel = Gfx.text(Gfx.SEMI, 19, fg); labSel.setTextAlign(Paint.Align.CENTER);
+        if (dark) { lab.setShadowLayer(6, 0, 1, 0x88000000); labSel.setShadowLayer(6, 0, 1, 0x88000000); }
         for (int i = 0; i < apps.size(); i++) {
             int pg = i / PER, k = i % PER;
             float ox = (pg - appAnim) * DW;
@@ -2208,23 +2210,31 @@ public class PodView extends View {
             TextPaint lp = sel ? labSel : lab;
             c.drawText(Gfx.fit(a.label, lp, cw - 14), cx, ir.bottom + 30, lp);
         }
-        // page dots
-        float dy = 610, dx0 = DW / 2 - (pages - 1) * 11;
+        // page dots in a small glass capsule (iOS 27)
+        float dy = 608, dw = pages * 22 + 22;
+        RectF dc = new RectF(DW / 2 - dw / 2, dy - 15, DW / 2 + dw / 2, dy + 15);
+        Gfx.glass(c, dc, 15, bgBlur(), screen, dark, 1f);
+        float dx0 = DW / 2 - (pages - 1) * 11;
         for (int i = 0; i < pages; i++) {
             dotPaint.setColor(i == (int) pageTarget ? fg : (dark ? 0x55ffffff : 0x44111114));
             c.drawCircle(dx0 + i * 22, dy, 5.5f, dotPaint);
         }
-        // mini player bar (iPod Max style)
-        RectF bar = new RectF(UI_EDGE, DH - UI_EDGE - 96, DW - UI_EDGE, DH - UI_EDGE);
-        Gfx.glass(c, bar, UI_R, bgBlur(), screen, dark, 1f);
-        RectF ar = new RectF(bar.left + 14, bar.top + 14, bar.left + 82, bar.bottom - 14);
+        // floating capsule mini player, like the iOS 27 Music app
+        float bw = 620, bh = 88;
+        RectF bar = new RectF(DW / 2 - bw / 2, DH - UI_EDGE - bh, DW / 2 + bw / 2, DH - UI_EDGE);
+        Gfx.glass(c, bar, bh / 2, bgBlur(), screen, dark, 1f);
+        RectF ar = new RectF(bar.left + 14, bar.top + 12, bar.left + 14 + bh - 24, bar.bottom - 12);
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
-        if (art != null) Gfx.round(c, art, ar, 12, 255);
-        else { Gfx.pill(c, ar, 12, dark ? 0x26ffffff : 0x33000000); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 30, Color.WHITE); }
-        TextPaint tt = Gfx.text(Gfx.SEMI, 24, fg), aa = Gfx.text(Gfx.MED, 20, dark ? 0x99ffffff : 0x8a111114);
-        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, tt, 640), ar.right + 18, bar.top + 43, tt);
-        c.drawText(Gfx.fit(title == null ? "START to play" : artist(), aa, 640), ar.right + 18, bar.top + 72, aa);
-        if (playing()) Gfx.pause(c, bar.right - 62, bar.centerY(), 40, fg); else Gfx.play(c, bar.right - 58, bar.centerY(), 40, fg);
+        if (art != null) Gfx.round(c, art, ar, 14, 255);
+        else { Gfx.pill(c, ar, ar.height() / 2, dark ? 0x26ffffff : 0x33000000); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 30, Color.WHITE); }
+        TextPaint tt = Gfx.text(Gfx.SEMI, 23, fg), aa = Gfx.text(Gfx.MED, 19, dark ? 0x99ffffff : 0x8a111114);
+        float tw = bar.right - 190 - (ar.right + 16);
+        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, tt, tw), ar.right + 16, bar.top + 40, tt);
+        c.drawText(Gfx.fit(title == null ? "START to play" : artist(), aa, tw), ar.right + 16, bar.top + 67, aa);
+        float cy = bar.centerY();
+        Gfx.skip(c, bar.right - 160, cy, 30, fg, false);
+        if (playing()) Gfx.pause(c, bar.right - 102, cy, 36, fg); else Gfx.play(c, bar.right - 98, cy, 36, fg);
+        Gfx.skip(c, bar.right - 44, cy, 30, fg, true);
         if (apps.isEmpty()) {
             TextPaint t = Gfx.text(Gfx.SEMI, 26, fg); t.setTextAlign(Paint.Align.CENTER);
             c.drawText("Loading apps…", DW / 2, 360, t);
@@ -2281,52 +2291,59 @@ public class PodView extends View {
 
     void mediaTile(Canvas c, RectF r, boolean f) {
         tile(c, r, f);
-        RectF ar = new RectF(r.left + 22, r.top + 22, r.left + 22 + r.height() - 44, r.bottom - 22);
-        if (art != null) Gfx.round(c, art, ar, 18, 255);
-        else { Gfx.pill(c, ar, 18, 0x33ffffff); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 50, 0xaaffffff); }
-        float x = ar.right + 24, w = r.right - x - 170;
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
-        TextPaint t = Gfx.text(Gfx.SEMI, 28, Color.WHITE), a = Gfx.text(Gfx.MED, 22, 0x99ffffff);
-        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, t, w), x, r.top + 56, t);
-        c.drawText(Gfx.fit(title == null ? "Symfonium" : artist(), a, w), x, r.top + 86, a);
-        Gfx.pill(c, new RectF(x, r.bottom - 32, r.right - 30, r.bottom - 27), 3, 0x33ffffff);
-        Gfx.pill(c, new RectF(x, r.bottom - 32, x + (r.right - 30 - x) * progress(), r.bottom - 27), 3, Color.WHITE);
-        float bx = r.right - 80, by = r.top + 58;
-        if (playing()) Gfx.pause(c, bx, by, 46, Color.WHITE); else Gfx.play(c, bx, by, 46, Color.WHITE);
+        RectF ar = new RectF(r.left + 22, r.top + 22, r.left + 22 + 92, r.top + 22 + 92);
+        if (art != null) Gfx.round(c, art, ar, 16, 255);
+        else { Gfx.pill(c, ar, 16, 0x33ffffff); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 44, 0xaaffffff); }
+        Gfx.glyph(c, route[0], r.right - 42, r.top + 46, 30, 0xccffffff);   // where the sound goes, like AirPlay
+        float x = r.left + 24, w = r.width() - 48;
+        TextPaint t = Gfx.text(Gfx.SEMI, 26, Color.WHITE), a = Gfx.text(Gfx.MED, 21, 0x99ffffff);
+        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, t, w), x, ar.bottom + 40, t);
+        c.drawText(Gfx.fit(title == null ? "Symfonium" : artist(), a, w), x, ar.bottom + 70, a);
+        float py = r.bottom - 82;
+        Gfx.pill(c, new RectF(x, py - 3, r.right - 24, py + 3), 3, 0x33ffffff);
+        Gfx.pill(c, new RectF(x, py - 3, x + w * progress(), py + 3), 3, Color.WHITE);
+        float cy = r.bottom - 40, cx = r.centerX();
+        Gfx.skip(c, cx - 84, cy, 34, Color.WHITE, false);
+        if (playing()) Gfx.pause(c, cx, cy, 42, Color.WHITE); else Gfx.play(c, cx + 4, cy, 42, Color.WHITE);
+        Gfx.skip(c, cx + 84, cy, 34, Color.WHITE, true);
+    }
+
+    void wideControl(Canvas c, RectF r, boolean f, String glyph, boolean on, int color, String l1, String l2) {
+        tile(c, r, f);
+        float d = 72;
+        RectF ic = new RectF(r.left + 22, r.centerY() - d / 2, r.left + 22 + d, r.centerY() + d / 2);
+        Gfx.pill(c, ic, d / 2, on ? color : 0x33ffffff);
+        Gfx.glyph(c, glyph, ic.centerX(), ic.centerY() - (glyph.equals("wifi") ? 2 : 0), 36, Color.WHITE);
+        float x = ic.right + 18, w = r.right - 20 - x;
+        TextPaint t = Gfx.text(Gfx.SEMI, 25, Color.WHITE), s = Gfx.text(Gfx.MED, 20, 0x99ffffff);
+        c.drawText(Gfx.fit(l1, t, w), x, r.centerY() - 4, t);
+        c.drawText(Gfx.fit(l2, s, w), x, r.centerY() + 26, s);
     }
 
     void timerTile(Canvas c, RectF r, boolean f) {
-        tile(c, r, f);
         boolean on = sleepAt > 0;
-        RectF ic = new RectF(r.right - 76, r.top + 20, r.right - 20, r.top + 76);
-        Gfx.pill(c, ic, 28, on ? 0xffff9f0a : 0x33ffffff);
-        Gfx.glyph(c, "timer", ic.centerX(), ic.centerY(), 30, Color.WHITE);
-        TextPaint t = Gfx.text(Gfx.SEMI, 26, Color.WHITE), s = Gfx.text(Gfx.MED, 21, 0x99ffffff);
-        c.drawText("Sleep Timer", r.left + 24, r.top + 58, t);
         long left = on ? Math.max(1, (sleepAt - System.currentTimeMillis() + 59999) / 60000) : 0;
-        c.drawText(on ? left + " min left" : "Off  ·  A to set", r.left + 24, r.top + 92, s);
+        wideControl(c, r, f, "timer", on, 0xffff9f0a, "Sleep Timer", on ? left + " min left" : "Off  ·  A to set");
     }
 
     void netTile(Canvas c, RectF r, boolean f) {
-        tile(c, r, f);
-        RectF ic = new RectF(r.right - 76, r.top + 20, r.right - 20, r.top + 76);
-        Gfx.pill(c, ic, 28, wifiOn ? 0xff0a84ff : 0x33ffffff);
-        Gfx.glyph(c, "wifi", ic.centerX(), ic.centerY() - 2, 34, Color.WHITE);
-        TextPaint t = Gfx.text(Gfx.SEMI, 26, Color.WHITE), s = Gfx.text(Gfx.MED, 21, 0x99ffffff);
-        c.drawText(Gfx.fit(!wifiOn ? "Wi-Fi Off" : netLabel.isEmpty() ? "Wi-Fi" : netLabel, t, r.width() - 110), r.left + 24, r.top + 58, t);
-        c.drawText(ipLabel.isEmpty() ? (wifiOn ? "Not connected" : "") : ipLabel, r.left + 24, r.top + 92, s);
+        wideControl(c, r, f, "wifi", wifiOn, 0xff0a84ff, !wifiOn ? "Wi-Fi" : netLabel.isEmpty() ? "Wi-Fi" : netLabel,
+                !wifiOn ? "Off" : ipLabel.isEmpty() ? "Not connected" : ipLabel);
     }
 
     void slider(Canvas c, RectF r, String glyph, float v, boolean f) {
-        float rad = UI_R;
+        float rad = r.width() / 2;   // iOS 27 sliders are full capsules
         Gfx.glass(c, r, rad, bgBlur(), screen, true, 1f);
         float top = r.bottom - r.height() * Math.max(0, Math.min(1, v));
         c.save(); c.clipRect(r.left, top, r.right, r.bottom);   // rect clip is cheap
         c.drawRoundRect(r, rad, rad, fillWhite);
         c.restore();
         Gfx.glyph(c, glyph, r.centerX(), r.bottom - 60, 46, v > 0.18f ? 0xff3a3a3c : Color.WHITE);
-        TextPaint pct = Gfx.text(Gfx.SEMI, 22, v > 0.85f ? 0xff3a3a3c : 0xccffffff); pct.setTextAlign(Paint.Align.CENTER);
-        c.drawText(Math.round(v * 100) + "%", r.centerX(), r.top + 44, pct);
+        if (f) {
+            TextPaint pct = Gfx.text(Gfx.SEMI, 22, v > 0.85f ? 0xff3a3a3c : 0xccffffff); pct.setTextAlign(Paint.Align.CENTER);
+            c.drawText(Math.round(v * 100) + "%", r.centerX(), r.top + 56, pct);
+        }
         focusRing(c, r, rad, f);
     }
 
@@ -2335,17 +2352,28 @@ public class PodView extends View {
     void batteryTile(Canvas c, RectF r, boolean f) {
         tile(c, r, f);
         int lvl = Math.max(0, battery);
-        TextPaint big = Gfx.text(Gfx.BOLD, 96, Color.WHITE);
-        c.drawText(lvl + "%", r.left + 28, r.top + 120, big);
-        TextPaint s = Gfx.text(Gfx.MED, 22, 0x99ffffff);
-        c.drawText(charging ? "Charging" : "Battery", r.left + 30, r.top + 160, s);
-        // segmented bar like the widget references
-        int seg = 10; float gx = r.left + 28, gw = r.width() - 56, sw = (gw - (seg - 1) * 8) / seg;
-        for (int i = 0; i < seg; i++) {
-            boolean on = i < Math.round(lvl / 10f);
-            int col = on ? (lvl <= 20 ? 0xffff453a : charging ? 0xff30d158 : Color.WHITE) : 0x2affffff;
-            Gfx.pill(c, new RectF(gx + i * (sw + 8), r.bottom - 120, gx + i * (sw + 8) + sw, r.bottom - 40), 8, col);
+        float rr = 70, cx = r.centerX(), cy = r.top + 30 + rr + 10;
+        Paint ring = Gfx.icon(0x2effffff, 14f);
+        c.drawCircle(cx, cy, rr, ring);
+        ring.setColor(lvl <= 20 ? 0xffff453a : charging ? 0xff30d158 : Color.WHITE); ring.setStrokeCap(Paint.Cap.ROUND);
+        c.drawArc(new RectF(cx - rr, cy - rr, cx + rr, cy + rr), -90, 3.6f * lvl, false, ring);
+        // a little Brick: body, screen, d-pad dot and two buttons
+        RectF body = new RectF(cx - 26, cy - 32, cx + 26, cy + 32);
+        c.drawRoundRect(body, 10, 10, Gfx.icon(Color.WHITE, 4f));
+        Gfx.pill(c, new RectF(cx - 17, cy - 23, cx + 17, cy + 1), 4, Color.WHITE);
+        dotPaint.setColor(Color.WHITE);
+        c.drawCircle(cx - 11, cy + 17, 4.5f, dotPaint); c.drawCircle(cx + 9, cy + 19, 3.5f, dotPaint); c.drawCircle(cx + 15, cy + 13, 3.5f, dotPaint);
+        if (charging) {
+            android.graphics.Path bolt = new android.graphics.Path();
+            float bx = cx + rr * 0.74f, by = cy - rr * 0.74f;
+            bolt.moveTo(bx + 3, by - 15); bolt.lineTo(bx - 8, by + 2); bolt.lineTo(bx - 1, by + 2);
+            bolt.lineTo(bx - 3, by + 15); bolt.lineTo(bx + 8, by - 2); bolt.lineTo(bx + 1, by - 2); bolt.close();
+            dotPaint.setColor(0xff30d158); c.drawPath(bolt, dotPaint);
         }
+        TextPaint big = Gfx.text(Gfx.BOLD, 52, Color.WHITE); big.setTextAlign(Paint.Align.CENTER);
+        c.drawText(lvl + "%", cx, r.bottom - 58, big);
+        TextPaint s = Gfx.text(Gfx.MED, 20, 0x99ffffff); s.setTextAlign(Paint.Align.CENTER);
+        c.drawText(charging ? podName + " · Charging" : podName, cx, r.bottom - 26, s);
     }
 
     long statAt = -999999, statFree = 0, statTotal = 1;

@@ -148,6 +148,8 @@ public class MainActivity extends Activity {
         if ("now".equals(scr)) { pod.helloAt = 0; pod.go(PodView.NOW); }
         else if ("music".equals(scr)) { pod.helloAt = 0; pod.openLibrary(); }
         else if ("lock".equals(scr)) { pod.helloAt = 0; pod.switchLock(); }   // preview the lock screen
+        else if ("apps".equals(scr)) { pod.helloAt = 0; pod.go(PodView.APPS); }
+        else if ("cc".equals(scr)) { pod.helloAt = 0; pod.go(PodView.CC); }
         else pod.goHome();
     }
 
