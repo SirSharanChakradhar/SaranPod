@@ -159,12 +159,14 @@ final class Gfx {
     private static final java.util.WeakHashMap<Bitmap, BitmapShader> BS = new java.util.WeakHashMap<>();
     private static final Paint rb = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-    /** Draws b into dst with rounded corners, centre-cropped ("cover"). */
+    /** Draws all of b inside dst with rounded corners (never cropped: a non-square cover keeps its shape). */
     static void round(Canvas c, Bitmap b, RectF dst, float rad, int alpha) {
         if (b == null) return;
         BitmapShader s = BS.get(b);
         if (s == null) { s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); BS.put(b, s); }
-        float sc = Math.max(dst.width() / b.getWidth(), dst.height() / b.getHeight());
+        float sc = Math.min(dst.width() / b.getWidth(), dst.height() / b.getHeight());
+        float fw = b.getWidth() * sc, fh = b.getHeight() * sc;
+        dst = new RectF(dst.centerX() - fw / 2, dst.centerY() - fh / 2, dst.centerX() + fw / 2, dst.centerY() + fh / 2);
         m.setScale(sc, sc);
         m.postTranslate(dst.centerX() - b.getWidth() * sc / 2, dst.centerY() - b.getHeight() * sc / 2);
         s.setLocalMatrix(m);

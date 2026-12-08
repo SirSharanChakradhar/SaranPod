@@ -8,17 +8,21 @@ and a Control Centre made of glass widget tiles.
 It does not play music itself: it shows and controls whatever is playing (Symfonium) through
 Android's media sessions.
 
+![Now Playing, iOS 27 style](screenshots/now-playing-ios27.jpg)
+
 | Home | Lock screen |
 |---|---|
 | ![Home](screenshots/home.jpg) | ![Lock screen](screenshots/lock.jpg) |
-| **Now Playing (Full screen)** | **Widgets** |
-| ![Now Playing full screen](screenshots/now-playing-full.jpg) | ![Widgets](screenshots/widgets.jpg) |
+| **Music library** | **Album / playlist page** |
+| ![Music library](screenshots/library.jpg) | ![Playlist page](screenshots/library-playlist.jpg) |
+| **Now Playing (Full screen)** | **Now Playing (Classic)** |
+| ![Now Playing full screen](screenshots/now-playing-full.jpg) | ![Now Playing classic](screenshots/now-playing-classic.jpg) |
+| **Now Playing (Lyrics)** | **Now Playing (Album widget)** |
+| ![Now Playing lyrics](screenshots/now-playing-lyrics.jpg) | ![Now Playing album widget](screenshots/now-playing-album.jpg) |
 | **Apps** | **Control Centre** |
 | ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
-| **Now Playing (Lyrics)** | **Now Playing (Classic)** |
-| ![Now Playing lyrics](screenshots/now-playing-lyrics.jpg) | ![Now Playing classic](screenshots/now-playing-classic.jpg) |
-| **Settings** | |
-| ![Settings](screenshots/settings.jpg) | |
+| **Widgets** | **Settings** |
+| ![Widgets](screenshots/widgets.jpg) | ![Settings](screenshots/settings.jpg) |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
@@ -27,7 +31,8 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 ## Screens
 
 - **Hello / Lock**: "hello" in English, Telugu, Tamil, Hindi, French, Spanish on a cold start; lock screen
-  (time, date, charging, mini player) after the screen has been off for 5 s. A unlocks.
+  (iOS 27 style: Liquid Glass clock, full album art without cropping, glass media player) after the
+  screen has been off for 5 s. A unlocks.
 - **Home**: glass menu, clock, iOS 27 dock (press down past the last menu item). When nothing is
   playing, the big clock and date (and the lock screen's clock, date, battery and icons) are drawn as
   Liquid Glass: the wallpaper seen through frosted letters with a bright rim and soft shadow.

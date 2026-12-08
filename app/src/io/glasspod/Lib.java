@@ -82,6 +82,7 @@ final class Lib {
         mb = new MediaBrowser(v.ctx, new ComponentName(PodView.MUSIC_PKG, SERVICE), new MediaBrowser.ConnectionCallback() {
             @Override public void onConnected() {
                 connecting = false;
+                if (pendingPlay != null) { playId(pendingPlay); pendingPlay = null; }
                 for (Node n : stack) if (n.loading) load(n);
                 v.invalidate();
             }
@@ -89,6 +90,14 @@ final class Lib {
             @Override public void onConnectionSuspended() { connecting = false; mb = null; }
         }, null);
         try { mb.connect(); } catch (Throwable t) { connecting = false; mb = null; fail("Couldn't reach Symfonium"); }
+    }
+
+    String pendingPlay;
+    /** Plays one item by Symfonium media id (used by the test launch option --es play song/N). */
+    void playId(String id) {
+        if (mb == null || !mb.isConnected()) { pendingPlay = id; connect(); return; }
+        vq = null;
+        new MediaController(v.ctx, mb.getSessionToken()).getTransportControls().playFromMediaId(id, null);
     }
 
     void disconnect() {

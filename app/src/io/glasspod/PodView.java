@@ -236,6 +236,24 @@ public class PodView extends View {
     }
 
     Bitmap bg() { return art != null ? art : wall; }
+
+    /**
+     * Full-screen album art without cropping: the whole cover, fitted to the screen height, over a blurred
+     * copy of itself. align 0 = left, 0.5 = centre, 1 = right. Wallpapers still fill the screen.
+     */
+    void artBackdrop(Canvas c, float align) {
+        if (art == null) { Gfx.cover(c, wall, screen, bmp); return; }
+        bmp.setAlpha(255);
+        c.drawBitmap(bgBlur(), null, screen, bmp);
+        float sc = Math.min(DW / art.getWidth(), DH / art.getHeight());
+        float w = art.getWidth() * sc, h = art.getHeight() * sc, x = (DW - w) * align, y = (DH - h) / 2;
+        c.drawBitmap(art, null, new RectF(x, y, x + w, y + h), bmp);
+        // soften the edges into the blur
+        if (x > 1) c.drawRect(x - 1, 0, x + 60, DH, edgeL(x));
+        if (x + w < DW - 1) c.drawRect(x + w - 60, 0, x + w + 1, DH, edgeR(x + w));
+    }
+    Paint edgeL(float x) { Paint p = new Paint(); p.setShader(new LinearGradient(x, 0, x + 60, 0, 0x66000000, 0x00000000, Shader.TileMode.CLAMP)); return p; }
+    Paint edgeR(float x) { Paint p = new Paint(); p.setShader(new LinearGradient(x - 60, 0, x, 0, 0x00000000, 0x66000000, Shader.TileMode.CLAMP)); return p; }
     Bitmap bgBlur() { return artBlur != null ? artBlur : wallBlur; }
 
     /** Light or dark glass. Auto follows the picture behind it. */
@@ -1228,8 +1246,8 @@ public class PodView extends View {
         c.scale(getWidth() / DW, getHeight() / DH);
 
         // shared backdrop
-        if (screenId == HOME) { Gfx.cover(c, bg(), screen, bmp); }
-        else if (screenId == LOCK) { Gfx.cover(c, bg(), screen, bmp); c.drawColor(0x8c000000); }
+        if (screenId == HOME) artBackdrop(c, 1f);
+        else if (screenId == LOCK) { artBackdrop(c, 0.5f); c.drawColor(0x8c000000); }
         else {
             bmp.setAlpha(255);
             c.drawBitmap(bgBlur(), null, screen, bmp);
@@ -1431,40 +1449,62 @@ public class PodView extends View {
             c.drawText("Press A to begin", DW / 2, 700, s2);
             return true;
         }
-        // lock screen: date, big time, small now-playing widget
-        boolean glass = !playing();
-        TextPaint d = Gfx.text(Gfx.SEMI, glass ? 34 : 28, 0xddffffff); d.setTextAlign(Paint.Align.CENTER);
-        if (glass) Gfx.glassText(c, dateStr, DW / 2, 112, d, bgBlur(), screen, false); else c.drawText(dateStr, DW / 2, 110, d);
-        if (glass && battery >= 0) {
-            float bx = DW - NP_M - Gfx.BAT_W - 6;
-            if (wifiOn && !ipLabel.isEmpty()) Gfx.glassGlyph(c, "wifi", bx - 26, 43, 26, bgBlur(), screen, false);
-            Gfx.glassBattery(c, bx, 43, battery, bgBlur(), screen, false);
-        } else drawStatus(c, Color.WHITE, false, 52);
-        if (charging) {
-            TextPaint ch = Gfx.text(Gfx.SEMI, 24, notCharging ? 0xffff9f0a : 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
-            c.drawText((notCharging ? "Plugged In · Not Charging · " : "Charging · ") + battery + "%", DW / 2, 360, ch);
-        }
-        // iOS 27 compact clock option: a smaller time leaves more of the wallpaper showing
-        boolean small = lockClock == 1;
-        TextPaint tp = Gfx.text(Gfx.BOLD, small ? 104 : glass ? 190 : 170, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
-        float ty = small ? 220 : glass ? 295 : 285;
-        if (glass) Gfx.glassText(c, timeStr, DW / 2, ty, tp, bgBlur(), screen, false); else c.drawText(timeStr, DW / 2, ty, tp);
+        // iOS 27 lock screen: full-screen art (or wallpaper), Liquid Glass clock, media player at the bottom
         String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
-        RectF w = new RectF(DW / 2 - 300, 470, DW / 2 + 300, 610);
-        Gfx.glass(c, w, 40, bgBlur(), screen, true, 1f);
-        RectF ar = new RectF(w.left + 18, w.top + 18, w.left + 122, w.bottom - 18);
-        if (art != null) Gfx.round(c, art, ar, 20, 255);
-        else { Gfx.pill(c, ar, 20, 0x26ffffff); Gfx.glassGlyph(c, "music", ar.centerX(), ar.centerY(), 50, bgBlur(), screen, false); }
-        TextPaint tt = Gfx.text(Gfx.SEMI, 26, Color.WHITE), aa = Gfx.text(Gfx.MED, 21, 0xb3ffffff);
-        c.drawText(Gfx.fit(title == null ? "Not Playing" : title, tt, 330), ar.right + 20, w.top + 56, tt);
-        c.drawText(Gfx.fit(title == null ? "START to play" : artist(), aa, 330), ar.right + 20, w.top + 88, aa);
-        Gfx.pill(c, new RectF(ar.right + 20, w.bottom - 34, w.right - 80, w.bottom - 29), 3, 0x40ffffff);
-        Gfx.pill(c, new RectF(ar.right + 20, w.bottom - 34, ar.right + 20 + (w.right - 100 - ar.right) * progress(), w.bottom - 29), 3, Color.WHITE);
-        if (playing()) Gfx.pause(c, w.right - 46, w.centerY(), 34, Color.WHITE);
-        else Gfx.glassGlyph(c, "#play", w.right - 44, w.centerY(), 38, bgBlur(), screen, false);
-        if (title != null) drawBadge(c, DW / 2, 652, 1, 1f);
-        TextPaint u2 = Gfx.text(Gfx.MED, 21, 0x99ffffff); u2.setTextAlign(Paint.Align.CENTER);
-        c.drawText("Press A to unlock", DW / 2, 720, u2);
+        boolean song = title != null, pl = playing();
+        if (art != null && song) { c.drawRect(0, 0, DW, 200, fullTop); c.drawRect(0, 420, DW, DH, fullBot); }
+        if (battery >= 0) {
+            float bx = DW - NP_M - Gfx.BAT_W - 6;
+            if (wifiOn && !ipLabel.isEmpty()) Gfx.glassGlyph(c, "wifi", bx - (charging ? 40 : 26), 43, 26, bgBlur(), screen, false);
+            Gfx.battery(c, bx, 43, battery, charging, Color.WHITE);   // plain, so the number inside stays readable
+        }
+        boolean small = lockClock == 1;
+        TextPaint d = Gfx.text(Gfx.SEMI, small ? 28 : 32, Color.WHITE); d.setTextAlign(Paint.Align.CENTER);
+        Gfx.glassText(c, dateStr, DW / 2, small ? 92 : 104, d, bgBlur(), screen, false);
+        TextPaint tp = Gfx.text(Gfx.BOLD, small ? 104 : 196, Color.WHITE); tp.setTextAlign(Paint.Align.CENTER);
+        float ty = small ? 196 : 296;
+        Gfx.glassText(c, timeStr, DW / 2, ty, tp, bgBlur(), screen, false);
+        if (charging) {
+            TextPaint ch = Gfx.text(Gfx.SEMI, 22, notCharging ? 0xffff9f0a : 0xff30d158); ch.setTextAlign(Paint.Align.CENTER);
+            ch.setShadowLayer(8, 0, 1, 0x66000000);
+            c.drawText((notCharging ? "Not Charging · " : "Charging · ") + battery + "%", DW / 2, ty + (small ? 44 : 52), ch);
+        }
+
+        if (song) {
+            // media player: glass card with art, title, quality, progress and controls
+            RectF w = new RectF(DW / 2 - 320, 452, DW / 2 + 320, 682);
+            Gfx.glass(c, w, 44, bgBlur(), screen, true, 1f);
+            RectF ar = new RectF(w.left + 22, w.top + 22, w.left + 94, w.top + 94);
+            if (art != null) Gfx.round(c, art, ar, 14, 255);
+            else { Gfx.pill(c, ar, 14, 0x26ffffff); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 36, 0xccffffff); }
+            float tx = ar.right + 18, badgeW = 0;
+            TextPaint tt = Gfx.text(Gfx.SEMI, 27, Color.WHITE), aa = Gfx.text(Gfx.MED, 22, 0xb3ffffff);
+            float tw = w.right - 26 - tx;
+            c.drawText(Gfx.fit(title, tt, tw), tx, w.top + 52, tt);
+            c.drawText(Gfx.fit(artist(), aa, tw), tx, w.top + 84, aa);
+            // progress with times
+            float pl0 = w.left + 26, pr0 = w.right - 26, py = w.top + 122;
+            Gfx.pill(c, new RectF(pl0, py - 3, pr0, py + 3), 3, 0x40ffffff);
+            Gfx.pill(c, new RectF(pl0, py - 3, pl0 + (pr0 - pl0) * progress(), py + 3), 3, 0xf2ffffff);
+            TextPaint tm = Gfx.text(Gfx.SEMI, 17, 0x99ffffff);
+            String ta = mmss(position()), tb = "-" + mmss(Math.max(0, duration() - position()));
+            c.drawText(ta, pl0, py + 26, tm);
+            tm.setTextAlign(Paint.Align.RIGHT); c.drawText(tb, pr0, py + 26, tm);
+            drawBadge(c, w.centerX(), py + 20, 1, 0.8f, (pr0 - pl0) - 160);
+            // controls
+            float cy = w.bottom - 42;
+            Gfx.skip(c, w.centerX() - 120, cy, 44, Color.WHITE, false);
+            if (pl) Gfx.pause(c, w.centerX(), cy, 52, Color.WHITE); else Gfx.play(c, w.centerX() + 4, cy, 52, Color.WHITE);
+            Gfx.skip(c, w.centerX() + 120, cy, 44, Color.WHITE, true);
+        } else {
+            TextPaint s2 = Gfx.text(Gfx.MED, 22, 0xb3ffffff); s2.setTextAlign(Paint.Align.CENTER);
+            c.drawText("Press START to play music", DW / 2, 640, s2);
+        }
+        // bottom: unlock hint above an iOS home bar
+        TextPaint u2 = Gfx.text(Gfx.MED, 20, 0xb3ffffff); u2.setTextAlign(Paint.Align.CENTER);
+        u2.setShadowLayer(8, 0, 1, 0x66000000);
+        c.drawText("Press A to unlock", DW / 2, 726, u2);
+        Gfx.pill(c, new RectF(DW / 2 - 70, 746, DW / 2 + 70, 752), 3, 0xccffffff);
         return false;
     }
 
@@ -1708,7 +1748,7 @@ public class PodView extends View {
     final Paint fullBot = new Paint() {{ setShader(new LinearGradient(0, 420, 0, 768, 0x00000000, 0xd9000000, Shader.TileMode.CLAMP)); }};
 
     void drawNowFull(Canvas c, String title) {
-        if (art != null) Gfx.cover(c, art, screen, bmp);
+        if (art != null) artBackdrop(c, 0.5f);
         c.drawRect(0, 0, DW, 200, fullTop);
         c.drawRect(0, 420, DW, DH, fullBot);
         drawStatus(c, Color.WHITE, true, 52);

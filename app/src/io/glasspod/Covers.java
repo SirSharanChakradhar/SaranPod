@@ -168,13 +168,12 @@ final class Covers {
         if (o.outWidth <= 0) return null;
         o.inJustDecodeBounds = false;
         o.inSampleSize = 1;
-        while (Math.min(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= SIZE) o.inSampleSize *= 2;
+        while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= SIZE) o.inSampleSize *= 2;
         Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
         if (b == null) return null;
-        int s = Math.min(b.getWidth(), b.getHeight());
-        if (s <= SIZE && b.getWidth() == b.getHeight()) return b;
-        Bitmap sq = Bitmap.createBitmap(b, (b.getWidth() - s) / 2, (b.getHeight() - s) / 2, s, s);
-        return Bitmap.createScaledBitmap(sq, SIZE, SIZE, true);
+        float sc = (float) SIZE / Math.max(b.getWidth(), b.getHeight());   // whole picture, no crop
+        if (sc >= 1f) return b;
+        return Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * sc)), Math.max(1, Math.round(b.getHeight() * sc)), true);
     }
 
     static String enc(String s) { try { return java.net.URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; } }

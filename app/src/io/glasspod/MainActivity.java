@@ -143,9 +143,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (i.hasExtra("style")) pod.npStyle = Math.max(0, Math.min(4, i.getIntExtra("style", 0)));   // preview only, not saved
+        if (i.getStringExtra("play") != null) pod.lib.playId(i.getStringExtra("play"));   // test helper
         String scr = i.getStringExtra("screen");
         if ("now".equals(scr)) { pod.helloAt = 0; pod.go(PodView.NOW); }
         else if ("music".equals(scr)) { pod.helloAt = 0; pod.openLibrary(); }
+        else if ("lock".equals(scr)) { pod.helloAt = 0; pod.switchLock(); }   // preview the lock screen
         else pod.goHome();
     }
 
