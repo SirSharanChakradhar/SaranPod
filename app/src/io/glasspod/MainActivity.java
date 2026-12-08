@@ -37,8 +37,11 @@ public class MainActivity extends Activity {
      * SaranPod reads it as root: lock turns the screen off and locks, unlock wakes straight back.
      */
     private static Thread switchThread;
+    private static android.os.PowerManager.WakeLock switchHold;
     private void watchSwitch() {
         if (switchThread != null) return;
+        switchHold = ((android.os.PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "SaranPod:switch");
+        switchHold.setReferenceCounted(false);
         switchThread = new Thread(() -> {
             while (true) {
                 try {
@@ -57,6 +60,9 @@ public class MainActivity extends Activity {
                             if (!line.contains("SW_TABLET_MODE")) continue;
                             final boolean locked = line.trim().endsWith("00000001");
                             android.util.Log.i("PodSwitch", locked ? "switch: lock" : "switch: unlock");
+                            // keep the CPU awake while switch-locked so sliding back can still wake it (deep sleep
+                            // freezes trimui_inputd); capped at an hour so a forgotten Brick still sleeps
+                            if (locked) switchHold.acquire(60 * 60 * 1000L); else if (switchHold.isHeld()) switchHold.release();
                             runOnUiThread(() -> { if (pod != null) { if (locked) pod.switchLock(); else pod.switchUnlock(); } });
                             Root.run(locked ? "input keyevent SLEEP" : "input keyevent WAKEUP", false);
                         }
