@@ -96,6 +96,7 @@ public class PodView extends View {
         theme = prefs.getInt("theme", 0);
         npStyle = prefs.getInt("npStyle", 0); hintMode = prefs.getInt("hints", 0);
         helloOn = prefs.getBoolean("hello", true); lockOn = prefs.getBoolean("lock", true);
+        podName = prefs.getString("name", "SaranPod");
         COLS = prefs.getInt("cols", 5); PER = COLS * ROWS;
         iconPack = prefs.getString("iconPack", DEFAULT_PACK);
         if (!helloOn) helloAt = 0;
@@ -673,7 +674,45 @@ public class PodView extends View {
     void goHome() { backToLib = false; go(HOME); }
 
     /** Screen turned on: show the lock screen (like an iPhone/iPod waking up). */
-    void lock() { if (!lockOn) return; prevScreen = screenId; screenId = LOCK; trans = 0f; hintAt = SystemClock.uptimeMillis(); invalidate(); }
+    void lock() {
+        if (!lockOn || screenId == LOCK || SystemClock.uptimeMillis() - switchWakeAt < 5000) return;
+        prevScreen = screenId; screenId = LOCK; trans = 0f; hintAt = SystemClock.uptimeMillis(); invalidate();
+    }
+
+    // The slide switch next to the power button (a magnet sensor that sends Sleep / Wake):
+    // sliding it off locks, sliding it back on unlocks straight to where you were.
+    long switchWakeAt;
+    void switchLock() {
+        switchWakeAt = 0;
+        if (screenId != LOCK) { prevScreen = screenId; screenId = LOCK; trans = 0f; }
+        invalidate();
+    }
+    void switchUnlock() {
+        switchWakeAt = SystemClock.uptimeMillis();
+        if (screenId == LOCK) { helloAt = 0; go(prevScreen == LOCK ? HOME : prevScreen); }
+    }
+
+    String podName = "SaranPod";
+    /** Rename the player (shown on Home and in Settings). Uses the TV keyboard, which works with the D-pad. */
+    void askName() {
+        final android.widget.EditText ed = new android.widget.EditText(ctx);
+        ed.setText(podName); ed.setSingleLine(true); ed.selectAll(); ed.setTextSize(24);
+        ed.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Name your player").setView(ed)
+                .setPositiveButton("Save", (d, w) -> saveName(ed.getText().toString()))
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Reset", (d, w) -> saveName("SaranPod")).create();
+        ed.setOnEditorActionListener((tv, a, ev) -> { saveName(ed.getText().toString()); dlg.dismiss(); return true; });
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dlg.show();
+    }
+    void saveName(String s) {
+        s = s.trim();
+        podName = s.isEmpty() ? "SaranPod" : s.length() > 24 ? s.substring(0, 24) : s;
+        prefs.edit().putString("name", podName).apply();
+        invalidate();
+    }
 
     void back() {
         if (screenId == LIB && lib.pop()) return;
@@ -721,8 +760,8 @@ public class PodView extends View {
         // global buttons
         if (code == KeyEvent.KEYCODE_BUTTON_START) { playPause(); return true; }
         if (code == KeyEvent.KEYCODE_BUTTON_SELECT) { go(screenId == CC ? HOME : CC); return true; }
-        if (code == KeyEvent.KEYCODE_BUTTON_L1) { if (tc != null) tc.skipToPrevious(); return true; }
-        if (code == KeyEvent.KEYCODE_BUTTON_R1) { if (tc != null) tc.skipToNext(); return true; }
+        if (code == KeyEvent.KEYCODE_BUTTON_L1) { if (!lib.skip(-1) && tc != null) tc.skipToPrevious(); return true; }
+        if (code == KeyEvent.KEYCODE_BUTTON_R1) { if (!lib.skip(1) && tc != null) tc.skipToNext(); return true; }
         if (code == KeyEvent.KEYCODE_BUTTON_X) { go(NOW); return true; }
         if (code == KeyEvent.KEYCODE_BUTTON_Y) { go(APPS); return true; }
         if (back) { if (screenId != LOCK) back(); return true; }
@@ -1116,7 +1155,7 @@ public class PodView extends View {
     void npActivate() {
         if (npRow == 2) {
             MediaController.TransportControls tc = mc == null ? null : mc.getTransportControls();
-            if (npCol == 1) playPause(); else if (tc != null) { if (npCol == 0) tc.skipToPrevious(); else tc.skipToNext(); }
+            if (npCol == 1) playPause(); else if (!lib.skip(npCol == 0 ? -1 : 1) && tc != null) { if (npCol == 0) tc.skipToPrevious(); else tc.skipToNext(); }
         } else if (npRow == 0) customAction(npCol == 0 ? "shuffle" : npCol == 1 ? "repeat" : "favorite");
         else playPause();
     }
@@ -1229,7 +1268,7 @@ public class PodView extends View {
 
         // panel header like the reference: name left, play state + battery right
         TextPaint h = Gfx.text(Gfx.SEMI, 22, dim);
-        c.drawText("SaranPod", panel.left + 36, 82, h);
+        c.drawText(Gfx.fit(podName, h, panel.width() - 72), panel.left + 36, 82, h);
         if (playing()) Gfx.play(c, panel.right - 130, 74, 18, fg);
         drawWifi(c, panel.right - 102, 74, fg);
         if (battery >= 0) Gfx.battery(c, panel.right - 80, 74, battery, charging, fg);
@@ -1945,7 +1984,7 @@ public class PodView extends View {
 
     // SARAN POD SETTINGS ----------------------------------------------------
 
-    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Wallpaper", "Icon pack", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Android Settings"};
+    static final String[] SETTINGS = {"Now Playing style", "Appearance", "Wallpaper", "Icon pack", "Button hints", "Hello when waking", "Lock screen on wake", "Apps per row", "Name", "Android Settings"};
 
     String settingValue(int i) {
         switch (i) {
@@ -1957,6 +1996,7 @@ public class PodView extends View {
             case 5: return helloOn ? "On" : "Off";
             case 6: return lockOn ? "On" : "Off";
             case 7: return COLS + "";
+            case 8: return podName;
             default: return "";
         }
     }
@@ -1972,7 +2012,8 @@ public class PodView extends View {
             case 5: helloOn = !helloOn; e.putBoolean("hello", helloOn); break;
             case 6: lockOn = !lockOn; e.putBoolean("lock", lockOn); break;
             case 7: COLS = COLS == 5 ? 4 : 5; PER = COLS * ROWS; appSel = 0; appAnim = 0; e.putInt("cols", COLS); break;
-            case 8: openSettings(); break;
+            case 8: askName(); break;
+            case 9: openSettings(); break;
         }
         e.apply();
     }
@@ -1984,8 +2025,8 @@ public class PodView extends View {
         TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
         c.drawText("Settings", NP_M, 124, h);
         TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
-        c.drawText("SaranPod", NP_M, 156, sub);
-        float top = 180, row = 60;
+        c.drawText(podName, NP_M, 156, sub);
+        float top = 176, row = 56;
         RectF card = new RectF(UI_EDGE, top - 12, DW - UI_EDGE, top + SETTINGS.length * row + 12);
         Gfx.glass(c, card, UI_R, bgBlur(), screen, dark, 1f);
         TextPaint lab = Gfx.text(Gfx.SEMI, 25, fg), val = Gfx.text(Gfx.MED, 23, dim);

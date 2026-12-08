@@ -31,6 +31,38 @@ public class MainActivity extends Activity {
         }
     };
 
+    /**
+     * The Brick's slide switch is a magnet sensor ("MH248") that sends KEY_SLEEP / KEY_WAKEUP.
+     * Android eats those keys, so read the sensor directly as root to tell it apart from the power button.
+     */
+    private static Thread switchThread;
+    private void watchSwitch() {
+        if (switchThread != null) return;
+        switchThread = new Thread(() -> {
+            try {
+                String dev = null, name = null;
+                for (String line : new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/bus/input/devices"))).split("\n")) {
+                    if (line.startsWith("N: Name=")) name = line;
+                    else if (line.startsWith("H: Handlers=") && name != null && name.contains("MH248")) {
+                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("event\\d+").matcher(line);
+                        if (m.find()) dev = "/dev/input/" + m.group();
+                    }
+                }
+                if (dev == null) return;
+                Process p = new ProcessBuilder("su", "-c", "exec getevent -l " + dev).redirectErrorStream(true).start();
+                java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+                for (String line; (line = in.readLine()) != null; ) {
+                    if (!line.contains("DOWN")) continue;
+                    final boolean wake = line.contains("KEY_WAKEUP"), sleep = line.contains("KEY_SLEEP");
+                    android.util.Log.i("PodSwitch", line.trim());
+                    if (wake || sleep) runOnUiThread(() -> { if (pod != null) { if (wake) pod.switchUnlock(); else pod.switchLock(); } });
+                }
+            } catch (Throwable t) { android.util.Log.w("PodSwitch", "switch watcher stopped", t); }
+        }, "switch");
+        switchThread.setDaemon(true);
+        switchThread.start();
+    }
+
     @Override protected void onDestroy() { try { unregisterReceiver(screenOn); } catch (Exception ignored) {} super.onDestroy(); }
 
     @Override protected void onCreate(Bundle b) {
@@ -48,6 +80,7 @@ public class MainActivity extends Activity {
         setContentView(pod);
         IntentFilter sf = new IntentFilter(Intent.ACTION_SCREEN_ON); sf.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenOn, sf);
+        watchSwitch();
         immersive();
     }
 

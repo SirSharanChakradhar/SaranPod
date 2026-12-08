@@ -197,12 +197,18 @@ final class Lib {
             boolean before = true;
             for (Item o : n.items) { if (o == it) before = false; if (o.id.startsWith("song/")) { count++; if (before) index++; } }
         }
+        if (container == null || index == 0 || !it.id.startsWith("song/")) vq = null;   // a new choice ends SaranPod's own queue
         if (container != null && index > 0) {
             oldQueueSig = queueSig(mc.getQueue());
             mc.getTransportControls().playFromMediaId(container.id, null);
             pendingSongId = it.id; pendingTitle = it.title; pendingIndex = index; pendingCount = count;
             pendingUntil = SystemClock.uptimeMillis() + 15000;
             ui.postDelayed(() -> jumpInQueue(mc), 300);
+        } else if (container == null && it.id.startsWith("song/") && count > 1) {
+            // Lists without a "Play" entry (Favourite Songs): SaranPod keeps the queue itself
+            List<Item> songs = new ArrayList<>();
+            for (Item o : n.items) if (o.id.startsWith("song/")) songs.add(o);
+            startOwnQueue(mc, songs, index);
         } else {
             mc.getTransportControls().playFromMediaId(container != null ? container.id : it.id, null);
         }
@@ -230,6 +236,68 @@ final class Lib {
         }
         if (SystemClock.uptimeMillis() < pendingUntil) ui.postDelayed(() -> jumpInQueue(mc), 300);
         else { android.util.Log.i("PodLib", "gave up: queue " + queueSig(q)); pendingIndex = -1; }
+    }
+
+    // ---------------------------------------------------------------- SaranPod's own queue
+    // Symfonium plays a single song from a list that has no "Play" entry and ignores "add to queue",
+    // so SaranPod plays the next song itself when one ends, and Next/Previous step through the list.
+
+    List<Item> vq; int vqPos; MediaController vqMc; String vqTitle;
+    long vqStarted, vqLastPos, vqDur; boolean vqSawPlaying;
+
+    void startOwnQueue(MediaController mc, List<Item> songs, int pos) {
+        vq = songs; vqMc = mc;
+        playOwn(pos);
+        ui.removeCallbacks(vqWatch);
+        ui.postDelayed(vqWatch, 1000);
+    }
+
+    void playOwn(int pos) {
+        vqPos = pos; vqTitle = vq.get(pos).title; vqSawPlaying = false; vqLastPos = 0; vqDur = 0;
+        vqStarted = SystemClock.uptimeMillis();
+        vqMc.getTransportControls().playFromMediaId(vq.get(pos).id, null);
+    }
+
+    static String norm(CharSequence t) { return t == null ? "" : t.toString().trim(); }
+
+    final Runnable vqWatch = new Runnable() {
+        @Override public void run() {
+            if (vq == null || vqMc == null) return;
+            android.media.MediaMetadata m = vqMc.getMetadata();
+            android.media.session.PlaybackState ps = vqMc.getPlaybackState();
+            String title = m == null ? "" : norm(m.getDescription().getTitle());
+            boolean settling = SystemClock.uptimeMillis() - vqStarted < 12000;
+            if (!title.isEmpty() && !title.equals(vqTitle)) {
+                if (!settling) { vq = null; return; }      // something else is playing now: let it be
+            } else if (ps != null) {
+                int st = ps.getState();
+                if (st == android.media.session.PlaybackState.STATE_PLAYING) {
+                    vqSawPlaying = true;
+                    vqLastPos = ps.getPosition() + (long) ((SystemClock.elapsedRealtime() - ps.getLastPositionUpdateTime()) * ps.getPlaybackSpeed());
+                    if (m != null) vqDur = m.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
+                } else if (vqSawPlaying && st != android.media.session.PlaybackState.STATE_BUFFERING
+                        && st != android.media.session.PlaybackState.STATE_CONNECTING) {
+                    boolean ended = st == android.media.session.PlaybackState.STATE_STOPPED || st == android.media.session.PlaybackState.STATE_NONE
+                            || (vqDur > 0 && Math.max(vqLastPos, ps.getPosition()) >= vqDur - 4000);
+                    if (ended) {
+                        if (vqPos + 1 < vq.size()) playOwn(vqPos + 1); else { vq = null; return; }
+                    }
+                }
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    /** Next/Previous while SaranPod's own queue is playing. Returns false when it isn't. */
+    boolean skip(int d) {
+        if (vq == null || vqMc == null) return false;
+        if (d < 0) {
+            android.media.session.PlaybackState ps = vqMc.getPlaybackState();
+            if ((ps != null && ps.getPosition() > 3000) || vqPos == 0) { vqMc.getTransportControls().seekTo(0); return true; }
+        }
+        int n = vqPos + d;
+        if (n >= 0 && n < vq.size()) playOwn(n);
+        return true;
     }
 
     // ---------------------------------------------------------------- drawing (same sizes as Home and Settings)
