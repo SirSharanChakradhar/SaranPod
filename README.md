@@ -43,6 +43,9 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 - **Control Centre** (iOS 27): round glass toggles, a square media module (cover, song, progress,
   controls, output), Sleep Timer and Wi-Fi as wide controls, full-capsule brightness and volume sliders,
   a Batteries-style ring, and storage.
+- **Music library** (iOS 27): Apple Music red for icons, back links and the Play / Shuffle buttons;
+  album and playlist pages in the iPad layout (big cover and title on the left, songs on the right);
+  a floating capsule mini player under the list.
 - **Widgets** (iOS 27): the chosen widget lifts with a soft shadow; Weather sits on its sky colour (blue by
   day, navy at night, grey for cloud and rain); Batteries ring with a little Brick; Calendar, Clock,
   Moon, Sleep Timer, Storage and a full-bleed Music widget.

@@ -338,27 +338,50 @@ final class Lib {
 
     // ---------------------------------------------------------------- drawing (same sizes as Home and Settings)
 
-    static final float ROW = 76, TOP = 172;
+    static final float ROW = 68, TOP = 172;   // draw() uses taller rows on album pages
     static final int ROWS = 7;
 
     void draw(Canvas c, boolean dark) {
         int fg = dark ? Color.WHITE : 0xff111114, dim = dark ? 0x99ffffff : 0x8a111114;
         v.drawStatus(c, fg, true, 52);
         Node n = top();
-        // header: the album / playlist / artist picture beside its name (iOS 27 album and artist pages)
-        Bitmap hc = stack.size() > 1 ? covers.get(n.id) : null;
-        float hx = PodView.NP_M;
-        if (hc != null) { Gfx.round(c, hc, new RectF(hx, 72, hx + 86, 158), 14, 255); hx += 106; }
-        TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
-        c.drawText(Gfx.fit(n.title, h, PodView.DW - PodView.NP_M - hx), hx, 124, h);
-        TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
-        String crumb = stack.size() > 1 ? "‹ " + stack.get(stack.size() - 2).title : "Symfonium library";
         int count = 0;
         if (n.items != null) { if (pair(n)) { for (Item o : n.items) if (o.id.startsWith("song/")) count++; } else count = n.items.size(); }
-        if (n.items != null && stack.size() > 1) crumb += "   ·   " + count + (pair(n) ? (count == 1 ? " song" : " songs") : (count == 1 ? " item" : " items"));
-        c.drawText(Gfx.fit(crumb, sub, PodView.DW - PodView.NP_M - hx), hx, 156, sub);
-
-        RectF card = new RectF(PodView.UI_EDGE, TOP - 8, PodView.DW - PodView.UI_EDGE, TOP + ROWS * ROW + 8);
+        String back = stack.size() > 1 ? "‹ " + stack.get(stack.size() - 2).title : null;
+        // iOS 27 album / playlist page (iPad layout): big cover and title on the left, songs on the right
+        boolean page = stack.size() > 1 && n.items != null && pair(n);
+        float TOP = page ? 92 : Lib.TOP, ROW = page ? 78 : 68;
+        RectF card;
+        if (page) {
+            float lx = PodView.UI_EDGE, lw = 330, cs = 290;
+            RectF cr = new RectF(lx + (lw - cs) / 2, 84, lx + (lw + cs) / 2, 84 + cs);
+            Bitmap hc = covers.get(n.id);
+            Gfx.shadow(c, cr, 18, 1.6f);
+            if (hc != null) Gfx.round(c, hc, cr, 18, 255);
+            else { Gfx.pill(c, cr, 18, dark ? 0x26ffffff : 0x1a000000); Gfx.glyph(c, "music", cr.centerX(), cr.centerY(), 90, dim); }
+            float tx = lx + lw / 2;
+            TextPaint h = Gfx.text(Gfx.BOLD, 28, fg); h.setTextAlign(Paint.Align.CENTER);
+            c.drawText(Gfx.fit(n.title, h, lw), tx, cr.bottom + 46, h);
+            TextPaint red = Gfx.text(Gfx.SEMI, 22, RED); red.setTextAlign(Paint.Align.CENTER);
+            c.drawText(Gfx.fit(back, red, lw), tx, cr.bottom + 80, red);
+            TextPaint sub = Gfx.text(Gfx.MED, 19, dim); sub.setTextAlign(Paint.Align.CENTER);
+            c.drawText(count + (count == 1 ? " song" : " songs"), tx, cr.bottom + 110, sub);
+            card = new RectF(lx + lw + 20, TOP - 8, PodView.DW - PodView.UI_EDGE, TOP + ROWS * ROW + 8);
+        } else {
+            Bitmap hc = stack.size() > 1 ? covers.get(n.id) : null;
+            float hx = PodView.NP_M;
+            if (hc != null) { Gfx.round(c, hc, new RectF(hx, 72, hx + 86, 158), 14, 255); hx += 106; }
+            TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
+            c.drawText(Gfx.fit(n.title, h, PodView.DW - PodView.NP_M - hx), hx, 124, h);
+            String crumb = back != null ? back : "Symfonium library";
+            TextPaint sub = Gfx.text(back != null ? Gfx.SEMI : Gfx.MED, 21, back != null ? RED : dim);
+            c.drawText(Gfx.fit(crumb, sub, 600), hx, 156, sub);
+            if (n.items != null && stack.size() > 1) {
+                TextPaint cn = Gfx.text(Gfx.MED, 21, dim);
+                c.drawText("   ·   " + count + (count == 1 ? " item" : " items"), hx + sub.measureText(Gfx.fit(crumb, sub, 600)), 156, cn);
+            }
+            card = new RectF(PodView.UI_EDGE, TOP - 8, PodView.DW - PodView.UI_EDGE, TOP + ROWS * ROW + 8);
+        }
         Gfx.glass(c, card, PodView.UI_R, v.bgBlur(), v.screen, dark, 1f);
 
         if (n.items == null || n.items.isEmpty()) {
@@ -385,8 +408,8 @@ final class Lib {
                 RectF b = new RectF(card.left + 12 + k * (bw + gap), y + 6, card.left + 12 + k * (bw + gap) + bw, y + ROW - 6);
                 boolean on = n.sel == k;
                 if (on && !dark) Gfx.shadow(c, b, b.height() / 2, 1f);
-                Gfx.pill(c, b, b.height() / 2, on ? (dark ? 0xf2ffffff : 0xff111114) : (dark ? 0x24ffffff : 0x14000000));
-                int col = on ? (dark ? 0xff111114 : Color.WHITE) : fg;
+                Gfx.pill(c, b, b.height() / 2, on ? RED : (dark ? 0x24ffffff : 0x14000000));
+                int col = on ? Color.WHITE : RED;
                 TextPaint bl = Gfx.text(Gfx.BOLD, 27, col);
                 String word = k == 0 ? "Play" : "Shuffle";
                 float tw = bl.measureText(word), gx = b.centerX() - (tw + 40) / 2;
@@ -412,9 +435,10 @@ final class Lib {
                 TextPaint lp = Gfx.text(Gfx.BOLD, it.title.length() > 1 ? 17 : 24, fg); lp.setTextAlign(Paint.Align.CENTER);
                 c.drawText(it.title, ix, cy + (it.title.length() > 1 ? 6 : 9), lp);
             } else if ((cov = covers.get(it.id)) != null) {
-                Gfx.round(c, cov, new RectF(ix - 29, cy - 29, ix + 29, cy + 29), 10, 255);
+                float cz = Math.min(29, ROW / 2 - 6);
+                Gfx.round(c, cov, new RectF(ix - cz, cy - cz, ix + cz, cy + cz), 10, 255);
             } else if ("#play".equals(it.glyph)) Gfx.play(c, ix + 2, cy, 26, fg);
-            else if (it.glyph != null) Gfx.glyph(c, it.glyph, ix, cy, 30, fg);
+            else if (it.glyph != null) Gfx.glyph(c, it.glyph, ix, cy, 30, stack.size() == 1 ? RED : fg);
             else Gfx.glyph(c, it.dir ? "now" : "music", ix, cy, 28, dim);
 
             if (it.sub == null || it.sub.isEmpty() || letter) c.drawText(Gfx.fit(it.title, lab, textW), textX, cy + 10, lab);
@@ -433,11 +457,33 @@ final class Lib {
             }
         }
         c.restore();
+        miniPlayer(c, dark, fg, dim);
         // scroll bar for long lists
         if (rows > ROWS) {
             float tr = card.height() - 48, th = Math.max(40, tr * ROWS / rows);
             float ty = card.top + 24 + (tr - th) * (n.scroll / Math.max(1, rows - ROWS));
             Gfx.pill(c, new RectF(card.right - 14, ty, card.right - 9, ty + th), 3, dark ? 0x66ffffff : 0x55000000);
         }
+    }
+
+    static final int RED = 0xfffa2d48;   // Apple Music red
+
+    /** iOS 27 Music's floating capsule player, under the list. */
+    void miniPlayer(Canvas c, boolean dark, int fg, int dim) {
+        String title = v.metaStr(android.media.MediaMetadata.METADATA_KEY_TITLE);
+        if (title == null) return;
+        float bw = 560, bh = 72;
+        RectF bar = new RectF(PodView.DW / 2 - bw / 2, PodView.DH - PodView.UI_EDGE - bh + 8, PodView.DW / 2 + bw / 2, PodView.DH - PodView.UI_EDGE + 8);
+        Gfx.glass(c, bar, bh / 2, v.bgBlur(), v.screen, dark, 1f);
+        RectF ar = new RectF(bar.left + 12, bar.top + 10, bar.left + 12 + bh - 20, bar.bottom - 10);
+        if (v.art != null) Gfx.round(c, v.art, ar, 10, 255); else Gfx.pill(c, ar, 10, dark ? 0x26ffffff : 0x1a000000);
+        TextPaint tt = Gfx.text(Gfx.SEMI, 21, fg), aa = Gfx.text(Gfx.MED, 17, dim);
+        float tx = ar.right + 14, tw = bar.right - 170 - tx;
+        c.drawText(Gfx.fit(title, tt, tw), tx, bar.top + 32, tt);
+        c.drawText(Gfx.fit(v.artist(), aa, tw), tx, bar.top + 56, aa);
+        float cy = bar.centerY();
+        Gfx.skip(c, bar.right - 146, cy, 26, fg, false);
+        if (v.playing()) Gfx.pause(c, bar.right - 92, cy, 32, fg); else Gfx.play(c, bar.right - 88, cy, 32, fg);
+        Gfx.skip(c, bar.right - 40, cy, 26, fg, true);
     }
 }
