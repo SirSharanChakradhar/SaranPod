@@ -32,32 +32,38 @@ public class MainActivity extends Activity {
     };
 
     /**
-     * The Brick's slide switch is a magnet sensor ("MH248") that sends KEY_SLEEP / KEY_WAKEUP.
-     * Android eats those keys, so read the sensor directly as root to tell it apart from the power button.
+     * The Brick's slide switch: trimui_inputd passes it on as SW_TABLET_MODE on its virtual
+     * "Xbox Wireless Controller" (1 = slid to lock, 0 = back). Android ignores that switch, so
+     * SaranPod reads it as root: lock turns the screen off and locks, unlock wakes straight back.
      */
     private static Thread switchThread;
     private void watchSwitch() {
         if (switchThread != null) return;
         switchThread = new Thread(() -> {
-            try {
-                String dev = null, name = null;
-                for (String line : new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/bus/input/devices"))).split("\n")) {
-                    if (line.startsWith("N: Name=")) name = line;
-                    else if (line.startsWith("H: Handlers=") && name != null && name.contains("MH248")) {
-                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("event\\d+").matcher(line);
-                        if (m.find()) dev = "/dev/input/" + m.group();
+            while (true) {
+                try {
+                    String dev = null, name = null;
+                    for (String line : new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/bus/input/devices"))).split("\n")) {
+                        if (line.startsWith("N: Name=")) name = line;
+                        else if (line.startsWith("H: Handlers=") && name != null && name.contains("Xbox Wireless Controller")) {
+                            java.util.regex.Matcher m = java.util.regex.Pattern.compile("event\\d+").matcher(line);
+                            if (m.find()) dev = "/dev/input/" + m.group();
+                        }
                     }
-                }
-                if (dev == null) return;
-                Process p = new ProcessBuilder("su", "-c", "exec getevent -l " + dev).redirectErrorStream(true).start();
-                java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
-                for (String line; (line = in.readLine()) != null; ) {
-                    if (!line.contains("DOWN")) continue;
-                    final boolean wake = line.contains("KEY_WAKEUP"), sleep = line.contains("KEY_SLEEP");
-                    android.util.Log.i("PodSwitch", line.trim());
-                    if (wake || sleep) runOnUiThread(() -> { if (pod != null) { if (wake) pod.switchUnlock(); else pod.switchLock(); } });
-                }
-            } catch (Throwable t) { android.util.Log.w("PodSwitch", "switch watcher stopped", t); }
+                    if (dev != null) {
+                        Process p = new ProcessBuilder("su", "-c", "exec getevent -l " + dev).redirectErrorStream(true).start();
+                        java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+                        for (String line; (line = in.readLine()) != null; ) {
+                            if (!line.contains("SW_TABLET_MODE")) continue;
+                            final boolean locked = line.trim().endsWith("00000001");
+                            android.util.Log.i("PodSwitch", locked ? "switch: lock" : "switch: unlock");
+                            runOnUiThread(() -> { if (pod != null) { if (locked) pod.switchLock(); else pod.switchUnlock(); } });
+                            Root.run(locked ? "input keyevent SLEEP" : "input keyevent WAKEUP", false);
+                        }
+                    }
+                } catch (Throwable t) { android.util.Log.w("PodSwitch", "switch watcher error", t); }
+                try { Thread.sleep(10000); } catch (InterruptedException e) { return; }   // device came back (e.g. after a controller restart)
+            }
         }, "switch");
         switchThread.setDaemon(true);
         switchThread.start();
