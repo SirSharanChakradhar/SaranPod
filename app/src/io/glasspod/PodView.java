@@ -2149,38 +2149,143 @@ public class PodView extends View {
         e.apply();
     }
 
+    static final String[] SET_ICON = {"now", "moon", "cloud", "apps", "tv", "heart", "lock", "apps", "cc", "timer", "headphones", "settings"};
+    static final int[] SET_COL = {0xffff2d55, 0xff0a84ff, 0xff32ade6, 0xff5e5ce6, 0xff8e8e93, 0xffff375f, 0xffff9f0a, 0xff5856d6, 0xff30b0c7, 0xffff6b22, 0xff34c759, 0xff636366};
+    static final String[] SET_INFO = {
+            "How the Now Playing screen looks.",
+            "Light, Dark, or Auto (dark at night, light by day).",
+            "The picture behind the menus when no song art is showing.",
+            "The look of the app icons in Apps and the Dock.",
+            "The little button chips at the top of each screen.",
+            "Say hello in six languages when the Brick wakes up.",
+            "Show the lock screen after the screen has been off for 5 s.",
+            "How many app icons fit in each row of Apps.",
+            "How see-through the Liquid Glass panels are.",
+            "The size of the clock on the lock screen.",
+            "What this player is called. A to rename.",
+            "Open Android's own settings. A to open."};
+
+    /** The choices for a setting, or null when it isn't a short list (wallpaper, icon pack, name). */
+    String[] setOptions(int i) {
+        switch (i) {
+            case 0: return new String[]{"Album widget", "Classic", "Full screen", "Lyrics", "iOS 27"};
+            case 1: return new String[]{"Auto", "Light", "Dark"};
+            case 4: return new String[]{"Fade away", "Always", "Off"};
+            case 7: return new String[]{"4", "5"};
+            case 8: return GLASS;
+            case 9: return new String[]{"Large", "Compact"};
+            default: return null;
+        }
+    }
+
+    static boolean setIsSwitch(int i) { return i == 5 || i == 6; }
+
+    void iosSwitch(Canvas c, float right, float cy, boolean on, boolean dark) {
+        RectF r = new RectF(right - 64, cy - 19, right, cy + 19);
+        Gfx.pill(c, r, 19, on ? 0xff34c759 : (dark ? 0x40ffffff : 0x29000000));
+        dotPaint.setColor(Color.WHITE);
+        c.drawCircle(on ? r.right - 19 : r.left + 19, cy, 16, dotPaint);
+    }
+
+    void setIcon(Canvas c, int i, RectF r) {
+        Gfx.pill(c, r, r.width() * 0.24f, SET_COL[i]);
+        String g = i == 1 ? (theme == 1 ? "sun" : "moon") : SET_ICON[i];
+        Gfx.glyph(c, g, r.centerX(), r.centerY(), r.width() * 0.6f, Color.WHITE);
+    }
+
     void drawSettings(Canvas c) {
         boolean dark = dark();
         int fg = dark ? Color.WHITE : 0xff111114, dim = dark ? 0x99ffffff : 0x8a111114;
         drawStatus(c, fg, true, 52);
-        TextPaint h = Gfx.text(Gfx.BOLD, 46, fg);
-        c.drawText("Settings", NP_M, 124, h);
-        TextPaint sub = Gfx.text(Gfx.MED, 21, dim);
-        c.drawText(podName, NP_M, 156, sub);
-        float top = 176, row = 56;
-        final int vis = 10;   // rows that fit; the list scrolls past that
+
+        // sidebar (iPad style): title, name card, then the settings with coloured icons
+        RectF side = new RectF(UI_EDGE, UI_TOP, 452, DH - UI_EDGE);
+        Gfx.glass(c, side, UI_R, bgBlur(), screen, dark, 1f);
+        TextPaint h = Gfx.text(Gfx.BOLD, 36, fg);
+        c.drawText("Settings", side.left + 24, side.top + 50, h);
+        RectF prof = new RectF(side.left + 14, side.top + 68, side.right - 14, side.top + 140);
+        Gfx.pill(c, prof, 22, dark ? 0x1affffff : 0x80ffffff);
+        RectF av = new RectF(prof.left + 12, prof.top + 10, prof.left + 64, prof.bottom - 10);
+        Gfx.pill(c, av, 26, 0xff8e8e93);
+        TextPaint ini = Gfx.text(Gfx.BOLD, 26, Color.WHITE); ini.setTextAlign(Paint.Align.CENTER);
+        c.drawText(podName.isEmpty() ? "?" : podName.substring(0, 1).toUpperCase(Locale.ROOT), av.centerX(), av.centerY() + 9, ini);
+        TextPaint pn = Gfx.text(Gfx.SEMI, 23, fg), ps = Gfx.text(Gfx.MED, 17, dim);
+        c.drawText(Gfx.fit(podName, pn, prof.right - av.right - 30), av.right + 14, prof.top + 33, pn);
+        c.drawText("TrimUI Brick · GammaOS", av.right + 14, prof.top + 57, ps);
+
+        float top = prof.bottom + 12, row = 54;
+        final int vis = 9;
         if (setSel < setTop) setTop = setSel;
         if (setSel >= setTop + vis) setTop = setSel - vis + 1;
         setTop = Math.max(0, Math.min(SETTINGS.length - vis, setTop));
-        RectF card = new RectF(UI_EDGE, top - 12, DW - UI_EDGE, top + Math.min(vis, SETTINGS.length) * row + 12);
-        Gfx.glass(c, card, UI_R, bgBlur(), screen, dark, 1f);
-        TextPaint lab = Gfx.text(Gfx.SEMI, 25, fg), val = Gfx.text(Gfx.MED, 23, dim);
+        TextPaint lab = Gfx.text(Gfx.MED, 22, fg);
+        c.save(); c.clipRect(side.left, top - 2, side.right, side.bottom - 8);
         for (int i = setTop; i < Math.min(SETTINGS.length, setTop + vis); i++) {
-            float y = top + (i - setTop) * row;
-            if (i == setSel) Gfx.pill(c, new RectF(card.left + 12, y + 2, card.right - 12, y + row - 2), (row - 4) / 2f, dark ? 0x2effffff : 0xd9ffffff);
-            c.drawText(SETTINGS[i], card.left + 40, y + row / 2 + 9, lab);
-            String v = settingValue(i);
-            val.setTextAlign(Paint.Align.RIGHT);
-            if (i == SETTINGS.length - 1) v = "Open";
-            float vx = card.right - 68;
-            c.drawText(v, vx, y + row / 2 + 8, val);
-            Paint ch = Gfx.icon(dim, 3f);
-            c.drawLine(vx + 18, y + row / 2 - 8, vx + 26, y + row / 2, ch); c.drawLine(vx + 26, y + row / 2, vx + 18, y + row / 2 + 8, ch);
-            if (i < setTop + vis - 1 && i < SETTINGS.length - 1 && i != setSel && i + 1 != setSel) {
-                dotPaint.setColor(dark ? 0x1fffffff : 0x1f000000);
-                c.drawRect(card.left + 40, y + row - 1, card.right - 40, y + row, dotPaint);
+            float y = top + (i - setTop) * row, cy = y + row / 2;
+            boolean sel = i == setSel;
+            if (sel) Gfx.pill(c, new RectF(side.left + 12, y + 3, side.right - 12, y + row - 3), (row - 6) / 2f, 0xff0a84ff);
+            setIcon(c, i, new RectF(side.left + 26, cy - 17, side.left + 60, cy + 17));
+            lab.setColor(sel ? Color.WHITE : fg);
+            c.drawText(Gfx.fit(SETTINGS[i], lab, 230), side.left + 76, cy + 8, lab);
+            if (setIsSwitch(i)) {
+                TextPaint v = Gfx.text(Gfx.MED, 19, sel ? 0xccffffff : dim); v.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(settingValue(i), side.right - 30, cy + 7, v);
             }
         }
+        c.restore();
+        // scroll hint
+        if (SETTINGS.length > vis) {
+            float th = side.bottom - 20 - top, kh = th * vis / SETTINGS.length, ky = top + th * setTop / SETTINGS.length;
+            Gfx.pill(c, new RectF(side.right - 8, ky, side.right - 4, ky + kh), 2, dark ? 0x40ffffff : 0x33000000);
+        }
+
+        // detail pane for the selected setting
+        int i = setSel;
+        RectF det = new RectF(472, UI_TOP, DW - UI_EDGE, DH - UI_EDGE);
+        Gfx.glass(c, det, UI_R, bgBlur(), screen, dark, 1f);
+        float cx = det.centerX();
+        setIcon(c, i, new RectF(cx - 44, det.top + 34, cx + 44, det.top + 122));
+        TextPaint t = Gfx.text(Gfx.BOLD, 32, fg); t.setTextAlign(Paint.Align.CENTER);
+        c.drawText(SETTINGS[i], cx, det.top + 168, t);
+        TextPaint d = Gfx.text(Gfx.MED, 19, dim); d.setTextAlign(Paint.Align.CENTER);
+        c.drawText(Gfx.fit(SET_INFO[i], d, det.width() - 48), cx, det.top + 200, d);
+
+        RectF grp = new RectF(det.left + 24, det.top + 230, det.right - 24, 0);
+        int grpCol = dark ? 0x1affffff : 0x99ffffff;
+        TextPaint ot = Gfx.text(Gfx.MED, 23, fg);
+        String[] opts = setOptions(i);
+        if (opts != null) {
+            float orow = Math.min(58, (det.bottom - 70 - grp.top) / opts.length);
+            grp.bottom = grp.top + orow * opts.length;
+            Gfx.pill(c, grp, 20, grpCol);
+            String cur = settingValue(i);
+            for (int k = 0; k < opts.length; k++) {
+                float y = grp.top + k * orow, cy = y + orow / 2;
+                c.drawText(opts[k], grp.left + 24, cy + 8, ot);
+                if (opts[k].equals(cur)) {   // iOS checkmark
+                    Paint ck = Gfx.icon(0xff0a84ff, 4f);
+                    float kx = grp.right - 40;
+                    c.drawLine(kx - 10, cy, kx - 3, cy + 8, ck); c.drawLine(kx - 3, cy + 8, kx + 11, cy - 9, ck);
+                }
+                if (k < opts.length - 1) { dotPaint.setColor(dark ? 0x1fffffff : 0x1f000000); c.drawRect(grp.left + 24, y + orow - 1, grp.right, y + orow, dotPaint); }
+            }
+        } else {
+            grp.bottom = grp.top + 64;
+            Gfx.pill(c, grp, 20, grpCol);
+            float cy = grp.centerY();
+            if (setIsSwitch(i)) {
+                c.drawText(SETTINGS[i], grp.left + 24, cy + 8, ot);
+                iosSwitch(c, grp.right - 20, cy, settingValue(i).equals("On"), dark);
+            } else {
+                String v = i == SETTINGS.length - 1 ? "Open Android Settings" : settingValue(i);
+                c.drawText(Gfx.fit(v, ot, grp.width() - 90), grp.left + 24, cy + 8, ot);
+                Paint ch = Gfx.icon(dim, 3f);
+                float vx = grp.right - 34;
+                c.drawLine(vx - 4, cy - 8, vx + 4, cy, ch); c.drawLine(vx + 4, cy, vx - 4, cy + 8, ch);
+            }
+        }
+        TextPaint hint = Gfx.text(Gfx.MED, 18, dim); hint.setTextAlign(Paint.Align.CENTER);
+        c.drawText(i >= 10 ? "A  Open" : setIsSwitch(i) ? "A or ◀ ▶  Turn on / off" : "◀ ▶  Change", cx, det.bottom - 24, hint);
     }
 
     // APPS ----------------------------------------------------------------

@@ -21,8 +21,10 @@ Android's media sessions.
 | ![Now Playing lyrics](screenshots/now-playing-lyrics.jpg) | ![Now Playing album widget](screenshots/now-playing-album.jpg) |
 | **Apps** | **Control Centre** |
 | ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
-| **Widgets** | **Settings** |
-| ![Widgets](screenshots/widgets.jpg) | ![Settings](screenshots/settings.jpg) |
+| **Widgets** | |
+| ![Widgets](screenshots/widgets.jpg) | |
+| **Settings: a choice list** | **Settings: an on/off switch** |
+| ![Settings choices](screenshots/settings.jpg) | ![Settings switch](screenshots/settings-switch.jpg) |
 | **Home (Light appearance)** | **Apps (Light appearance)** |
 | ![Home in light appearance](screenshots/home-light.jpg) | ![Apps in light appearance](screenshots/apps-light.jpg) |
 
@@ -41,6 +43,8 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 - **Control Centre** (iOS 27): round glass toggles, a square media module (cover, song, progress,
   controls, output), Sleep Timer and Wi-Fi as wide controls, full-capsule brightness and volume sliders,
   a Batteries-style ring, and storage.
+- **Settings** (iOS 27, iPad style): sidebar with a name card and coloured icons; the right pane shows
+  the selected setting with its choices as a checkmark list or an iOS switch. ▲▼ choose, ◀▶ or A change.
 - **Hello / Lock**: "hello" in English, Telugu, Tamil, Hindi, French, Spanish on a cold start; lock screen
   (iOS 27 style: Liquid Glass clock, full album art without cropping, glass media player) after the
   screen has been off for 5 s. A unlocks.
