@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
     /** HOME press -> Home. "am start ... --es screen now" opens Now Playing (handy for testing from adb). */
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i.hasExtra("style")) pod.npStyle = Math.max(0, Math.min(3, i.getIntExtra("style", 0)));   // preview only, not saved
+        if (i.hasExtra("style")) pod.npStyle = Math.max(0, Math.min(4, i.getIntExtra("style", 0)));   // preview only, not saved
         String scr = i.getStringExtra("screen");
         if ("now".equals(scr)) { pod.helloAt = 0; pod.go(PodView.NOW); }
         else if ("music".equals(scr)) { pod.helloAt = 0; pod.openLibrary(); }

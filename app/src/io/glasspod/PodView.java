@@ -95,6 +95,7 @@ public class PodView extends View {
         prefs = c.getSharedPreferences("pod", Context.MODE_PRIVATE);
         theme = prefs.getInt("theme", 0);
         npStyle = prefs.getInt("npStyle", 0); hintMode = prefs.getInt("hints", 0);
+        if (!prefs.getBoolean("np27", false)) { npStyle = 4; prefs.edit().putInt("npStyle", 4).putBoolean("np27", true).apply(); }   // new iOS 27 look, once
         helloOn = prefs.getBoolean("hello", true); lockOn = prefs.getBoolean("lock", true);
         podName = prefs.getString("name", "SaranPod");
         glassLevel = Math.max(0, Math.min(GLASS.length - 1, prefs.getInt("glass", 2))); Gfx.TINT = GLASS_TINT[glassLevel];
@@ -813,7 +814,7 @@ public class PodView extends View {
             case NOW:
                 if (ok) { npActivate(); return true; }
                 if (dy != 0) {
-                    int[] order = npStyle == 1 ? new int[]{2, 0, 1} : npStyle == 3 ? new int[]{1, 2, 0} : new int[]{0, 1, 2};
+                    int[] order = npStyle == 1 ? new int[]{2, 0, 1} : npStyle == 3 || npStyle == 4 ? new int[]{1, 2, 0} : new int[]{0, 1, 2};
                     int idx = 0; for (int i = 0; i < 3; i++) if (order[i] == npRow) idx = i;
                     npRow = order[Math.max(0, Math.min(2, idx + dy))]; invalidate(); return true;
                 }
@@ -874,6 +875,7 @@ public class PodView extends View {
     static final float NP_SKIP = 64, NP_PLAY = 80, NP_GAP = 150;     // transport
     static final float NP_BTN = 40, NP_GLYPH = 34, NP_BTN_GAP = 104; // round glass buttons: shuffle, repeat, heart
     static final float CL_X = 258 + 210 + 56, CL_C = (CL_X + DW - NP_M) / 2;   // classic: right column and its centre
+    static final float N27_ART = 456, N27_X = NP_M + N27_ART + 56, N27_C = (N27_X + DW - NP_M) / 2;   // iOS 27 style
 
     /** Centres of the Now Playing controls. Row 0 = shuffle/repeat/heart, 1 = progress bar, 2 = prev/play/next. */
     float[] npPos(int row, int col) {
@@ -886,6 +888,11 @@ public class PodView extends View {
             if (row == 1) return new float[]{LX, 474};
             if (row == 2) return new float[]{LX + (col - 1) * 130, 590};
             return new float[]{LX + (col - 1) * NP_BTN_GAP, 694};
+        }
+        if (npStyle == 4) {   // iOS 27 landscape: art left, controls in the right column
+            if (row == 1) return new float[]{N27_C, 372};
+            if (row == 2) return new float[]{N27_C + (col - 1) * 140, 492};
+            return new float[]{N27_C + (col - 1) * NP_BTN_GAP, 690};
         }
         if (npStyle == 2) {   // full screen
             if (row == 0) return new float[]{DW - NP_M - NP_BTN - (2 - col) * NP_BTN_GAP, 120};
@@ -1476,6 +1483,7 @@ public class PodView extends View {
             return;
         }
         if (npStyle == 2) { drawNowFull(c, title); return; }
+        if (npStyle == 4) { drawNow27(c, title); return; }
         if (npStyle == 3) { drawNowLyrics(c, title); return; }
         // Album-art widget (Pinterest refs): art fills a rounded square inside a glass frame, controls on top
         float sc = 0.94f + 0.06f * artScale;
@@ -1710,6 +1718,46 @@ public class PodView extends View {
         drawRouteLine(c, DW / 2, py - 28, 1, Gfx.text(Gfx.MED, NP_CAP, 0xb3ffffff), npExtra(true), DW - 2 * NP_M);
         npProgress(c, NP_M, DW - NP_M, py);
         npTransport(c);
+    }
+
+    // iOS 27 NOW PLAYING (landscape Apple Music): blurred art behind, big art left, controls right ----
+
+    final Paint n27Shade = new Paint() {{ setColor(0x59000000); }};
+
+    void drawNow27(Canvas c, String title) {
+        c.drawRect(0, 0, DW, DH, n27Shade);                    // deepen the blurred art so white reads
+        drawStatus(c, Color.WHITE, true, 52);
+        // artwork: shrinks a little when paused, like Apple Music
+        float size = N27_ART * (0.88f + 0.12f * artScale), acx = NP_M + N27_ART / 2, acy = 384 + 8;
+        RectF ar = new RectF(acx - size / 2, acy - size / 2, acx + size / 2, acy + size / 2);
+        Gfx.shadow(c, ar, 30, 3f);
+        if (art != null) Gfx.round(c, art, ar, 30, 255);
+        else { Gfx.pill(c, ar, 30, 0xff2c2c30); Gfx.glyph(c, "music", acx, acy, 130, 0x66ffffff); }
+
+        float x = N27_X, w = DW - NP_M - x;
+        // title + artist, left-aligned like iOS
+        TextPaint tt = Gfx.text(Gfx.BOLD, 36, Color.WHITE), aa = Gfx.text(Gfx.SEMI, 27, 0xb3ffffff);
+        c.drawText(Gfx.fit(title, tt, w), x, 236, tt);
+        c.drawText(Gfx.fit(artist(), aa, w), x, 276, aa);
+        String alb = metaStr(MediaMetadata.METADATA_KEY_ALBUM);
+        if (alb != null && !alb.equalsIgnoreCase(artist()) && !alb.equalsIgnoreCase(title)) {
+            TextPaint ap = Gfx.text(Gfx.MED, NP_SUB, 0x80ffffff);
+            c.drawText(Gfx.fit(alb, ap, w), x, 310, ap);
+        }
+
+        npProgress(c, x, DW - NP_M, npPos(1, 0)[1]);
+        npTransport(c);
+
+        // volume slider (the Brick's volume buttons move it)
+        float vy = 590, vl = x + 40, vr = DW - NP_M - 40;
+        Gfx.glyph(c, "speaker", x + 12, vy, 26, 0x99ffffff);
+        Gfx.glyph(c, "speaker", DW - NP_M - 12, vy, 30, 0xccffffff);
+        Gfx.pill(c, new RectF(vl, vy - 3.5f, vr, vy + 3.5f), 3.5f, 0x40ffffff);
+        Gfx.pill(c, new RectF(vl, vy - 3.5f, vl + (vr - vl) * volume(), vy + 3.5f), 3.5f, 0xe6ffffff);
+
+        npButtons(c);
+        // where the sound goes, under the art
+        drawRouteLine(c, acx, 690 + 8, 1, Gfx.text(Gfx.MED, NP_CAP, 0xb3ffffff), playerName(), N27_ART);
     }
 
     // CLASSIC NOW PLAYING (Apple Music style: art left, everything else centred on the right) ----
@@ -1993,7 +2041,7 @@ public class PodView extends View {
 
     String settingValue(int i) {
         switch (i) {
-            case 0: return new String[]{"Album widget", "Classic", "Full screen", "Lyrics"}[npStyle];
+            case 0: return new String[]{"Album widget", "Classic", "Full screen", "Lyrics", "iOS 27"}[npStyle];
             case 1: return theme == 0 ? "Auto" : theme == 1 ? "Light" : "Dark";
             case 2: return wallName();
             case 3: return packName();
@@ -2011,7 +2059,7 @@ public class PodView extends View {
     void changeSetting(int i, int d) {
         SharedPreferences.Editor e = prefs.edit();
         switch (i) {
-            case 0: npStyle = (npStyle + (d > 0 ? 1 : 3)) % 4; e.putInt("npStyle", npStyle); npRow = 2; npCol = 1; break;
+            case 0: npStyle = (npStyle + (d > 0 ? 1 : 4)) % 5; e.putInt("npStyle", npStyle); npRow = 2; npCol = 1; break;
             case 1: theme = (theme + (d > 0 ? 1 : 2)) % 3; e.putInt("theme", theme); break;
             case 2: stepWallpaper(d > 0 ? 1 : -1); break;
             case 3: stepIconPack(d > 0 ? 1 : -1); break;
