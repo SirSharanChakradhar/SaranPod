@@ -8,25 +8,45 @@ and a Control Centre made of glass widget tiles.
 It does not play music itself: it shows and controls whatever is playing (Symfonium) through
 Android's media sessions.
 
-![Now Playing, iOS 27 style](screenshots/now-playing-ios27.jpg)
+## Screenshots
+
+### v2: iOS 27 redesign (8 Dec 2026)
+
+![Now Playing, iOS 27 style](screenshots/v2/now-playing-ios27.jpg)
 
 | Home | Lock screen |
 |---|---|
-| ![Home](screenshots/home.jpg) | ![Lock screen](screenshots/lock.jpg) |
+| ![Home](screenshots/v2/home.jpg) | ![Lock screen](screenshots/v2/lock.jpg) |
 | **Music library** | **Album / playlist page** |
-| ![Music library](screenshots/library.jpg) | ![Playlist page](screenshots/library-playlist.jpg) |
+| ![Music library](screenshots/v2/library.jpg) | ![Playlist page](screenshots/v2/library-playlist.jpg) |
 | **Now Playing (Full screen)** | **Now Playing (Classic)** |
-| ![Now Playing full screen](screenshots/now-playing-full.jpg) | ![Now Playing classic](screenshots/now-playing-classic.jpg) |
+| ![Now Playing full screen](screenshots/v2/now-playing-full.jpg) | ![Now Playing classic](screenshots/v2/now-playing-classic.jpg) |
 | **Now Playing (Lyrics)** | **Now Playing (Album widget)** |
-| ![Now Playing lyrics](screenshots/now-playing-lyrics.jpg) | ![Now Playing album widget](screenshots/now-playing-album.jpg) |
+| ![Now Playing lyrics](screenshots/v2/now-playing-lyrics.jpg) | ![Now Playing album widget](screenshots/v2/now-playing-album.jpg) |
 | **Apps** | **Control Centre** |
-| ![Apps](screenshots/apps.jpg) | ![Control Centre](screenshots/control-centre.jpg) |
+| ![Apps](screenshots/v2/apps.jpg) | ![Control Centre](screenshots/v2/control-centre.jpg) |
 | **Widgets** | |
-| ![Widgets](screenshots/widgets.jpg) | |
+| ![Widgets](screenshots/v2/widgets.jpg) | |
 | **Settings: a choice list** | **Settings: an on/off switch** |
-| ![Settings choices](screenshots/settings.jpg) | ![Settings switch](screenshots/settings-switch.jpg) |
+| ![Settings choices](screenshots/v2/settings.jpg) | ![Settings switch](screenshots/v2/settings-switch.jpg) |
 | **Home (Light appearance)** | **Apps (Light appearance)** |
-| ![Home in light appearance](screenshots/home-light.jpg) | ![Apps in light appearance](screenshots/apps-light.jpg) |
+| ![Home in light appearance](screenshots/v2/home-light.jpg) | ![Apps in light appearance](screenshots/v2/apps-light.jpg) |
+
+### v1: first design (7 Dec 2026)
+
+The original look, before the iOS 27 redesign.
+
+| Home | Lock screen |
+|---|---|
+| ![v1 Home](screenshots/v1/home.jpg) | ![v1 Lock screen](screenshots/v1/lock.jpg) |
+| **Now Playing (Full screen)** | **Now Playing (Classic)** |
+| ![v1 Now Playing full screen](screenshots/v1/now-playing-full.jpg) | ![v1 Now Playing classic](screenshots/v1/now-playing-classic.jpg) |
+| **Now Playing (Lyrics)** | **Apps** |
+| ![v1 Now Playing lyrics](screenshots/v1/now-playing-lyrics.jpg) | ![v1 Apps](screenshots/v1/apps.jpg) |
+| **Control Centre** | **Widgets** |
+| ![v1 Control Centre](screenshots/v1/control-centre.jpg) | ![v1 Widgets](screenshots/v1/widgets.jpg) |
+| **Settings** | |
+| ![v1 Settings](screenshots/v1/settings.jpg) | |
 
 Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
