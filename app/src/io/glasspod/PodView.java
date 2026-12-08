@@ -815,8 +815,10 @@ public class PodView extends View {
         switch (screenId) {
             case HOME:
                 if (menuSel == menuId.length) { // in the dock
-                    if (dy < 0) { menuSel = menuId.length - 1; hintAt = SystemClock.uptimeMillis(); invalidate(); return true; }
-                    if (dx != 0) { dockSel = Math.max(0, Math.min(DOCK.length - 1, dockSel + dx)); invalidate(); return true; }
+                    // the dock runs down the right edge (iPhone Duo): up/down move, left or up past the top goes back
+                    if (dx < 0 || (dy < 0 && dockSel == 0)) { menuSel = menuId.length - 1; hintAt = SystemClock.uptimeMillis(); invalidate(); return true; }
+                    if (dy != 0) { dockSel = Math.max(0, Math.min(DOCK.length - 1, dockSel + dy)); invalidate(); return true; }
+                    if (dx > 0) return true;
                     if (ok) { App a = appFor(DOCK[dockSel]); if (a != null) launch(a); else launch(DOCK[dockSel]); return true; }
                     return dy != 0;
                 }
@@ -1246,7 +1248,7 @@ public class PodView extends View {
         c.scale(getWidth() / DW, getHeight() / DH);
 
         // shared backdrop
-        if (screenId == HOME) artBackdrop(c, 1f);
+        if (screenId == HOME) { artBackdrop(c, 1f); c.drawColor(0x33000000); }
         else if (screenId == LOCK) { artBackdrop(c, 0.5f); c.drawColor(0x8c000000); }
         else {
             bmp.setAlpha(255);
@@ -1301,76 +1303,102 @@ public class PodView extends View {
         boolean dark = dark();
         int fg = dark ? Color.WHITE : 0xff111114;
         int dim = dark ? 0x99ffffff : 0x8a111114;
-        RectF panel = new RectF(UI_EDGE, UI_EDGE, HOME_PANEL_R, DH - UI_EDGE);
+        // iPhone Duo: status and dock live in a rail down the right edge
+        RectF rail = new RectF(DW - UI_EDGE - RAIL_W, UI_EDGE, DW - UI_EDGE, DH - UI_EDGE);
+        TextPaint rt = Gfx.text(Gfx.BOLD, 28, Color.WHITE); rt.setTextAlign(Paint.Align.CENTER);
+        rt.setShadowLayer(8, 0, 1, 0x66000000);
+        c.drawText(timeStr, rail.centerX(), rail.top + 28, rt);
+        if (battery >= 0) Gfx.battery(c, rail.centerX() - Gfx.BAT_W / 2 - 2, rail.bottom - 14, battery, charging, Color.WHITE);
+        drawWifi(c, rail.centerX(), rail.bottom - 50, Color.WHITE);
+
+        // menu widget (left): name, then the five iPod rows
+        float smallH = 190;
+        RectF panel = new RectF(UI_EDGE, UI_EDGE, HOME_PANEL_R, DH - UI_EDGE - smallH - UI_GAP);
         Gfx.glass(c, panel, UI_R, bgBlur(), screen, dark, 1f);
+        TextPaint h = Gfx.text(Gfx.SEMI, 20, dim);
+        c.drawText(Gfx.fit(podName.toUpperCase(Locale.ROOT), h, panel.width() - 72), panel.left + 32, panel.top + 38, h);
+        if (playing()) Gfx.play(c, panel.right - 40, panel.top + 31, 16, dim);
 
-        // panel header like the reference: name left, play state + battery right
-        TextPaint h = Gfx.text(Gfx.SEMI, 22, dim);
-        c.drawText(Gfx.fit(podName, h, panel.width() - 72), panel.left + 36, 82, h);
-        float hb = panel.right - 36 - Gfx.BAT_W - 6, hw = hb - (charging ? 40 : 26);
-        if (playing()) Gfx.play(c, hw - 30, 74, 18, fg);
-        drawWifi(c, hw, 74, fg);
-        if (battery >= 0) Gfx.battery(c, panel.right - 36 - Gfx.BAT_W - 6, 74, battery, charging, fg);
-
-        float top = 112, row = 76;
+        float top = panel.top + 52, row = 74;
         boolean inDock = menuSel == menuId.length;
         float mAnim = Math.min(menuAnim, menuId.length - 1);
-        RectF sel = new RectF(panel.left + 16, top + mAnim * row, panel.right - 16, top + mAnim * row + row - 8);
+        RectF sel = new RectF(panel.left + 14, top + mAnim * row, panel.right - 14, top + mAnim * row + row - 8);
         if (!inDock) Gfx.pill(c, sel, (row - 8) / 2f, dark ? 0x2effffff : 0xf2ffffff);
         if (!dark && !inDock) { Gfx.shadow(c, sel, (row - 8) / 2f, 1f); Gfx.pill(c, sel, (row - 8) / 2f, 0xf7ffffff); }
         TextPaint lab = Gfx.text(Gfx.SEMI, 29, fg);
         for (int i = 0; i < menuId.length; i++) {
             float cy = top + i * row + (row - 8) / 2f;
-            Gfx.glyph(c, menuId[i], panel.left + 64, cy, 30, fg);
-            c.drawText(menuLabel[i], panel.left + 102, cy + 10, lab);
-            if (i == menuSel) {
+            Gfx.glyph(c, menuId[i], panel.left + 62, cy, 30, fg);
+            c.drawText(menuLabel[i], panel.left + 100, cy + 10, lab);
+            if (i == menuSel && !inDock) {
                 Paint ch = Gfx.icon(dim, 3.5f);
-                float chx = panel.right - 46;
+                float chx = panel.right - 44;
                 c.drawLine(chx - 4, cy - 9, chx + 4, cy, ch); c.drawLine(chx + 4, cy, chx - 4, cy + 9, ch);
             }
         }
 
-        // mini now playing at the bottom of the panel
-        String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
-        RectF mini = new RectF(panel.left + 16, panel.bottom - 140, panel.right - 16, panel.bottom - 16);
-        float mx = mini.left + 126, mw = mini.right - 16 - mx;
-        if (title != null) {
-            Gfx.pill(c, mini, UI_R - 12, dark ? 0x1fffffff : 0x66ffffff);
-            RectF ar = new RectF(mini.left + 14, mini.top + 14, mini.left + 110, mini.bottom - 14);
-            if (art != null) Gfx.round(c, art, ar, 16, 255);
-            TextPaint tt = Gfx.text(Gfx.SEMI, 24, fg), aa = Gfx.text(Gfx.MED, 20, dim);
-            c.drawText(Gfx.fit(title, tt, mw), mx, mini.top + 52, tt);
-            c.drawText(Gfx.fit(artist(), aa, mw), mx, mini.top + 82, aa);
-            float prog = progress();
-            Gfx.pill(c, new RectF(mx, mini.top + 96, mx + mw, mini.top + 101), 3, dark ? 0x33ffffff : 0x22000000);
-            Gfx.pill(c, new RectF(mx, mini.top + 96, mx + mw * prog, mini.top + 101), 3, fg);
-        } else {
-            Gfx.pill(c, mini, UI_R - 12, dark ? 0x1fffffff : 0x66ffffff);
-            RectF ar = new RectF(mini.left + 14, mini.top + 14, mini.left + 110, mini.bottom - 14);
-            Gfx.pill(c, ar, 16, dark ? 0x26ffffff : 0x33000000);
-            Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 40, dark ? 0xaaffffff : 0xffffffff);
-            TextPaint tt = Gfx.text(Gfx.SEMI, 24, fg), aa = Gfx.text(Gfx.MED, 20, dim);
-            c.drawText("Not Playing", mx, mini.top + 52, tt);
-            c.drawText("START to play music", mx, mini.top + 82, aa);
+        // two small widgets under the menu: battery ring and calendar
+        float sw = (panel.width() - UI_GAP) / 2, sy = DH - UI_EDGE - smallH;
+        RectF wb = new RectF(panel.left, sy, panel.left + sw, sy + smallH), wc = new RectF(wb.right + UI_GAP, sy, panel.right, sy + smallH);
+        Gfx.glass(c, wb, UI_R, bgBlur(), screen, dark, 1f);
+        Gfx.glass(c, wc, UI_R, bgBlur(), screen, dark, 1f);
+        if (battery >= 0) {
+            float rcx = wb.centerX(), rcy = wb.centerY() - 10, rr = 52;
+            Paint ring = Gfx.icon(dark ? 0x33ffffff : 0x22000000, 11f);
+            c.drawCircle(rcx, rcy, rr, ring);
+            ring.setColor(charging ? 0xff34c759 : battery <= 20 ? 0xffff3b30 : fg); ring.setStrokeCap(Paint.Cap.ROUND);
+            c.drawArc(new RectF(rcx - rr, rcy - rr, rcx + rr, rcy + rr), -90, 360f * battery / 100f, false, ring);
+            TextPaint bp = Gfx.text(Gfx.BOLD, 30, fg); bp.setTextAlign(Paint.Align.CENTER);
+            c.drawText(battery + "%", rcx, rcy + 11, bp);
+            TextPaint bl = Gfx.text(Gfx.SEMI, 18, dim); bl.setTextAlign(Paint.Align.CENTER);
+            c.drawText(charging ? "Charging" : "Battery", rcx, wb.bottom - 22, bl);
         }
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        TextPaint dn = Gfx.text(Gfx.BOLD, 19, 0xffff453a);
+        c.drawText(new java.text.SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.getTime()).toUpperCase(Locale.ROOT), wc.left + 24, wc.top + 42, dn);
+        TextPaint dnum = Gfx.text(Gfx.BOLD, 84, fg);
+        c.drawText(String.valueOf(cal.get(java.util.Calendar.DAY_OF_MONTH)), wc.left + 20, wc.top + 124, dnum);
+        TextPaint mo = Gfx.text(Gfx.SEMI, 19, dim);
+        c.drawText(new java.text.SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.getTime()), wc.left + 24, wc.bottom - 22, mo);
 
-        // right side: big clock over the wallpaper, or the song over its art
-        boolean onDark = (art != null ? artLuma : wallLuma) < 0.55f;
-        int rf = onDark ? Color.WHITE : 0xff15151a;
-        if (art == null || !playing()) {
-            // nothing playing: big Liquid Glass clock and date over the wallpaper (or the paused song's art)
-            TextPaint clk = Gfx.text(Gfx.BOLD, 160, rf);
-            clk.setTextAlign(Paint.Align.CENTER);
-            Gfx.glassText(c, timeStr, HOME_RC, 380, clk, bgBlur(), screen, !onDark);
-            TextPaint dd = Gfx.text(Gfx.BOLD, 34, rf);
-            dd.setTextAlign(Paint.Align.CENTER);
-            Gfx.glassText(c, dateStr, HOME_RC, 436, dd, bgBlur(), screen, !onDark);
-            if (art != null && title != null) homeSong(c, title, true);
+        // right: the iOS Music widget, or a big glass clock when nothing is loaded
+        String title = metaStr(MediaMetadata.METADATA_KEY_TITLE);
+        float rl = HOME_PANEL_R + UI_GAP, rr2 = DW - UI_EDGE - RAIL_W - UI_GAP;
+        if (title != null) {
+            RectF w = new RectF(rl, UI_EDGE, rr2, DH - UI_EDGE);
+            Gfx.glass(c, w, UI_R, bgBlur(), screen, true, 1f);
+            float aS = 300, acx = w.centerX();
+            RectF ar = new RectF(acx - aS / 2, w.top + 28, acx + aS / 2, w.top + 28 + aS);
+            Gfx.shadow(c, ar, 24, 1.5f);
+            if (art != null) Gfx.round(c, art, ar, 24, 255);
+            else { Gfx.pill(c, ar, 24, 0x26ffffff); Gfx.glyph(c, "music", ar.centerX(), ar.centerY(), 90, 0xccffffff); }
+            float tw = w.width() - 52;
+            TextPaint tt = Gfx.text(Gfx.BOLD, 30, Color.WHITE), aa = Gfx.text(Gfx.SEMI, 23, 0xccffffff);
+            tt.setTextAlign(Paint.Align.CENTER); aa.setTextAlign(Paint.Align.CENTER);
+            c.drawText(Gfx.fit(title, tt, tw), acx, ar.bottom + 46, tt);
+            c.drawText(Gfx.fit(playing() ? artist() : "Paused · " + artist(), aa, tw), acx, ar.bottom + 80, aa);
+            drawBadge(c, acx, ar.bottom + 116, 1, 0.92f, tw);
+            float pl0 = w.left + 30, pr0 = w.right - 30, py = ar.bottom + 160;
+            Gfx.pill(c, new RectF(pl0, py - 3.5f, pr0, py + 3.5f), 3.5f, 0x40ffffff);
+            Gfx.pill(c, new RectF(pl0, py - 3.5f, pl0 + (pr0 - pl0) * progress(), py + 3.5f), 3.5f, 0xf2ffffff);
+            TextPaint tm = Gfx.text(Gfx.SEMI, 18, 0x99ffffff);
+            c.drawText(mmss(position()), pl0, py + 28, tm);
+            tm.setTextAlign(Paint.Align.RIGHT); c.drawText("-" + mmss(Math.max(0, duration() - position())), pr0, py + 28, tm);
+            float cy = py + 82;
+            Gfx.skip(c, acx - 116, cy, 46, Color.WHITE, false);
+            if (playing()) Gfx.pause(c, acx, cy, 56, Color.WHITE); else Gfx.play(c, acx + 5, cy, 56, Color.WHITE);
+            Gfx.skip(c, acx + 116, cy, 46, Color.WHITE, true);
+            drawRouteLine(c, acx, w.bottom - 22, 1, Gfx.text(Gfx.MED, 18, 0x99ffffff), "", tw);
         } else {
-            homeSong(c, title, false);
-            TextPaint clk = Gfx.text(Gfx.SEMI, 24, Color.WHITE); clk.setTextAlign(Paint.Align.RIGHT);
-            clk.setShadowLayer(10, 0, 2, 0x66000000);
-            c.drawText(timeStr, DW - 48, 110, clk);
+            boolean onDark = (art != null ? artLuma : wallLuma) < 0.55f;
+            int rf = onDark ? Color.WHITE : 0xff15151a;
+            TextPaint clk = Gfx.text(Gfx.BOLD, 140, rf); clk.setTextAlign(Paint.Align.CENTER);
+            float ccx = (rl + rr2) / 2;
+            Gfx.glassText(c, timeStr, ccx, 340, clk, bgBlur(), screen, !onDark);
+            TextPaint dd = Gfx.text(Gfx.BOLD, 34, rf); dd.setTextAlign(Paint.Align.CENTER);
+            Gfx.glassText(c, dateStr, ccx, 396, dd, bgBlur(), screen, !onDark);
+            TextPaint np = Gfx.text(Gfx.MED, 22, onDark ? 0xb3ffffff : 0x99000000); np.setTextAlign(Paint.Align.CENTER);
+            c.drawText("Not Playing · START to play music", ccx, 470, np);
         }
         drawDock(c, dark, inDock);
     }
@@ -1382,22 +1410,25 @@ public class PodView extends View {
     final Paint bottomShade = new Paint() {{ setShader(new LinearGradient(0, 420, 0, DH, 0x00000000, 0x99000000, Shader.TileMode.CLAMP)); }};
 
     /** Floating glass dock with the favourite apps (iOS 27 style). */
+    static final float RAIL_W = 98;
+
+    /** The dock as a glass rail down the right edge (iPhone Duo style); the focused app's name shows to its left. */
     void drawDock(Canvas c, boolean dark, boolean focus) {
-        float n = DOCK.length, isz = 74, gap = 20, pad = 16;
-        float w = n * isz + (n - 1) * gap + 2 * pad, cx = HOME_RC, h = isz + 2 * pad - 8;
-        RectF d = new RectF(cx - w / 2, DH - UI_EDGE - h, cx + w / 2, DH - UI_EDGE);
-        Gfx.glass(c, d, (d.height()) / 2f, bgBlur(), screen, dark, 1f);
+        float n = DOCK.length, isz = 70, gap = 16, pad = 14;
+        float h = n * isz + (n - 1) * gap + 2 * pad, cx = DW - UI_EDGE - RAIL_W / 2, w = isz + 2 * pad;
+        RectF d = new RectF(cx - w / 2, DH / 2 - h / 2, cx + w / 2, DH / 2 + h / 2);
+        Gfx.glass(c, d, w / 2f, bgBlur(), screen, dark, 1f);
         for (int i = 0; i < DOCK.length; i++) {
             App a = appFor(DOCK[i]);
             boolean f = focus && i == dockSel;
             float s = f ? isz * 1.12f : isz;
-            float x = d.left + pad + i * (isz + gap) + isz / 2, y = d.centerY() - (f ? 6 : 0);
+            float y = d.top + pad + i * (isz + gap) + isz / 2, x = cx - (f ? 6 : 0);
             RectF r = new RectF(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
             appTile(c, a, r, dark, 1f, f);
             if (f && a != null) {
                 TextPaint t = Gfx.text(Gfx.SEMI, 19, Color.WHITE);
                 float tw = t.measureText(a.label) + 28;
-                RectF chip = new RectF(x - tw / 2, d.top - 46, x + tw / 2, d.top - 12);
+                RectF chip = new RectF(d.left - 12 - tw, y - 17, d.left - 12, y + 17);
                 Gfx.pill(c, chip, 17, 0xcc1c1c1e);
                 c.drawText(a.label, chip.left + 14, chip.top + 24, t);
             }
@@ -2373,7 +2404,7 @@ public class PodView extends View {
         for (int i = 0; i < h.length; i += 2) total += Math.max(26, key.measureText(h[i]) + 16) + 6 + lab.measureText(h[i + 1]) + 18;
         float x = DW / 2 - total / 2, cy = screenId == HOME ? 46 : 44;
         if (screenId == HOME) x = 436 + (DW - 436) / 2 - total / 2;
-        if (screenId == HOME && menuSel == menuId.length) h = new String[]{"✚", "Move", "A", "Open", "▲", "Menu"};
+        if (screenId == HOME && menuSel == menuId.length) h = new String[]{"▲▼", "Move", "A", "Open", "◀", "Menu"};
         for (int i = 0; i < h.length; i += 2) {
             float kw = Math.max(26, key.measureText(h[i]) + 16);
             Gfx.pill(c, new RectF(x, cy - 13, x + kw, cy + 13), 13, al(dark ? 0xd9ffffff : 0xcc111114, hintAlpha));

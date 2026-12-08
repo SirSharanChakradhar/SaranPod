@@ -30,6 +30,10 @@ Pairs nicely with Symfonium's community "Apple Music style (iOS 27)" theme:
 
 ## Screens
 
+- **Home** (iOS 27 + iPhone Duo): menu widget with battery and calendar widgets on the left, an
+  extra-large Music widget (cover, song, quality, progress, controls, output) in the middle, and the
+  time, Dock and battery in a rail down the right edge like the unfolded iPhone Duo. ▼ from the last
+  menu row enters the Dock, ▲▼ move in it, ◀ goes back.
 - **Hello / Lock**: "hello" in English, Telugu, Tamil, Hindi, French, Spanish on a cold start; lock screen
   (iOS 27 style: Liquid Glass clock, full album art without cropping, glass media player) after the
   screen has been off for 5 s. A unlocks.
