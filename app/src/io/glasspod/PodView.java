@@ -149,7 +149,7 @@ public class PodView extends View {
     // ------------------------------------------------------------------ media
 
     final MediaController.Callback cb = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata m) { meta = m; updateArt(); invalidate(); }
+        @Override public void onMetadataChanged(MediaMetadata m) { applyMeta(m); }
         @Override public void onPlaybackStateChanged(PlaybackState s) { pstate = s; invalidate(); }
         @Override public void onSessionDestroyed() { setController(null); connectMedia(); }
     };
@@ -199,13 +199,60 @@ public class PodView extends View {
         mc = m;
         if (mc != null) {
             mc.registerCallback(cb, ui);
-            meta = mc.getMetadata(); pstate = mc.getPlaybackState();
-        } else { meta = null; pstate = null; }
-        updateArt();
+            PlaybackState ps = mc.getPlaybackState();
+            if (ps != null) pstate = ps;
+            applyMeta(mc.getMetadata());
+        } else applyMeta(null);
         invalidate();
     }
 
-    boolean playing() { return pstate != null && pstate.getState() == PlaybackState.STATE_PLAYING; }
+    // While a song changes, the player often sends empty song details for a moment (or its session blinks
+    // off and on). Keep showing the last song for a few seconds instead of flashing "Not Playing".
+    static final long META_HOLD = 4000, ART_HOLD = 2500;
+    MediaMetadata pendingMeta;
+
+    static boolean hasTitle(MediaMetadata m) {
+        if (m == null) return false;
+        CharSequence t = m.getText(MediaMetadata.METADATA_KEY_TITLE);
+        return t != null && t.length() > 0;
+    }
+
+    void applyMeta(MediaMetadata m) {
+        ui.removeCallbacks(dropMeta);
+        if (hasTitle(m) || !hasTitle(meta)) { meta = m; if (mc == null && m == null) pstate = null; updateArt(); invalidate(); return; }
+        pendingMeta = m;
+        ui.postDelayed(dropMeta, META_HOLD);
+    }
+
+    final Runnable dropMeta = () -> {
+        meta = mc != null ? mc.getMetadata() : pendingMeta;
+        if (mc == null) pstate = null;
+        updateArt(); invalidate();
+    };
+
+    final Runnable dropArt = () -> {
+        if (artBitmap(meta) != null) return;
+        art = null; artBlur = null; artLuma = wallLuma; artTint = Gfx.avg(wallBlur); artKey = "";
+        invalidate();
+    };
+
+    static Bitmap artBitmap(MediaMetadata m) {
+        if (m == null) return null;
+        Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        return b;
+    }
+
+    boolean playing() {
+        if (pstate == null) return false;
+        switch (pstate.getState()) {   // loading or skipping to the next song still counts as playing
+            case PlaybackState.STATE_PLAYING: case PlaybackState.STATE_BUFFERING: case PlaybackState.STATE_CONNECTING:
+            case PlaybackState.STATE_SKIPPING_TO_NEXT: case PlaybackState.STATE_SKIPPING_TO_PREVIOUS: case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
+                return true;
+            default: return false;
+        }
+    }
 
     String metaStr(String k) {
         if (meta == null) return null;
@@ -214,12 +261,13 @@ public class PodView extends View {
     }
 
     void updateArt() {
-        Bitmap b = null;
-        if (meta != null) {
-            b = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-            if (b == null) b = meta.getBitmap(MediaMetadata.METADATA_KEY_ART);
-            if (b == null) b = meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        Bitmap b = artBitmap(meta);
+        if (b == null && art != null && hasTitle(meta)) {   // the new cover usually follows a moment later
+            if (!"".equals(artKey)) { artKey = ""; ui.removeCallbacks(dropArt); ui.postDelayed(dropArt, ART_HOLD); }
+            return;
         }
+        ui.removeCallbacks(dropArt);
+        if (b == null && art != null) { artKey = null; }   // really gone: clear below
         String key = b == null ? "" : b.getWidth() + "x" + b.getHeight() + ":" + b.getGenerationId() + metaStr(MediaMetadata.METADATA_KEY_ALBUM);
         if (key.equals(artKey)) return;
         artKey = key;
